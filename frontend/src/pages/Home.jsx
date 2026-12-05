@@ -4,7 +4,8 @@ import { comercios, productos, mandados } from '../services/api';
 import { useAuth } from '../App';
 import { useData } from '../contexts/DataContext';
 import Loader from '../components/Loader';
-import { formatTiempoEstimado, esCiudadNeiva } from '../utils/formatTiempo';
+import ComercioCard from '../components/ComercioCard';
+import { esCiudadNeiva } from '../utils/formatTiempo';
 import { esComercioTienda } from '../utils/tiendas';
 
 const categoryIconMap = {
@@ -24,6 +25,52 @@ function getCategoryIcon(catName) {
 
 const normalizar = (str = '') =>
   str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+function BannerCard({ promo, onSelect, tabIndex = 0, ariaHidden = false }) {
+  const interactive = !!(promo.comercioId || promo.link);
+
+  return (
+    <div
+      className="banner-card"
+      role={interactive ? 'link' : undefined}
+      tabIndex={interactive ? tabIndex : undefined}
+      aria-label={promo.titulo}
+      aria-hidden={ariaHidden}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (!interactive) return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onSelect();
+      }}
+      style={{
+        borderRadius: 16, overflow: 'hidden', minHeight: 200, position: 'relative', display: 'flex',
+        background: promo.imagen
+          ? `url(${promo.imagen}) center/cover no-repeat`
+          : 'linear-gradient(135deg, #aa1c41, #e68457)',
+        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+        cursor: interactive ? 'pointer' : 'default',
+      }}
+    >
+      <div style={{ padding: 20, color: '#fff', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <span style={{
+          background: '#ffe8b4', color: '#5e244e', fontSize: 10, fontWeight: 700,
+          padding: '4px 8px', borderRadius: 9999, textTransform: 'uppercase', letterSpacing: '0.05em', alignSelf: 'flex-start',
+        }}>
+          {promo.tipo === 'banner' ? 'Anuncio' : 'Oferta Especial'}
+        </span>
+        <p style={{ fontSize: 20, fontWeight: 600, marginTop: 8, marginBottom: 0, lineHeight: 1.2 }}>{promo.titulo}</p>
+        <p style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>{promo.descripcion}</p>
+        <span style={{
+          marginTop: 16, background: '#5e244e', color: '#fff', fontSize: 13,
+          fontWeight: 600, padding: '8px 16px', borderRadius: 9999, alignSelf: 'flex-start',
+        }}>
+          {interactive ? 'Pedir' : 'Ver más'}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   const { user } = useAuth();
@@ -222,60 +269,81 @@ export default function Home() {
     }
   };
 
+  const seleccionarBanner = (promo) => {
+    if (promo.comercioId) navigate(`/comercios/${promo.comercioId}`);
+    else if (promo.link) {
+      const url = promo.link.startsWith('http') ? promo.link : 'https://' + promo.link;
+      if (url && !url.includes('/api')) window.location.href = url;
+    }
+  };
+
   if (loading || !loaded) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: '#f8f9fa' }}><Loader /></div>;
 
   const avatarUrl = user?.avatar || (user?.id ? localStorage.getItem(`avatar_${user.id}`) : null);
 
   return (
-    <div style={{ fontFamily: "'Poppins', sans-serif", background: '#f8f9fa', minHeight: '100vh', paddingBottom: 96 }}>
-      <header style={{
-        background: 'linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%)', color: '#fff', padding: '16px 16px 20px',
-        position: 'sticky', top: 0, zIndex: 50, borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
-        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.32)'}}> 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div className="app-page" style={{ fontFamily: "'Poppins', sans-serif", background: '#f8f9fa' }}>
+      <header className="app-header home-header">
+        <div className="home-header-grid">
+          <div className="home-header-address" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div style={{ background: '#aa1c41', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}>
               <svg aria-hidden="true" style={{ color: '#ffe8b4', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
             </div>
             <div>
-              <p style={{ fontSize: 10, color: '#ffe8b4' }}>Entregar en</p>
-              <p style={{ fontSize: 13, fontWeight: 600, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <p className="home-address-label" style={{ fontSize: 10 }}>Entregar en</p>
+              <p className="home-address-value" style={{ fontSize: 13, fontWeight: 600, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {user?.direccion ? user.direccion : 'Completa tu perfil'}
               </p>
             </div>
-            <svg aria-hidden="true" style={{ color: '#e68457', fontSize: 10 }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M6 9l6 6 6-6"/></svg>
+            <svg className="home-address-chevron" aria-hidden="true" style={{ fontSize: 10 }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M6 9l6 6 6-6"/></svg>
           </div>
-          <Link to="/perfil" aria-label="Mi perfil" style={{ position: 'relative', textDecoration: 'none' }}>
+
+          <Link to="/perfil" aria-label="Mi perfil" className="home-header-avatar" style={{ position: 'relative', textDecoration: 'none' }}>
             <img
               src={avatarUrl || `https://ui-avatars.com/api/?name=${user?.nombre || 'Usuario'}&background=ffe8b4&color=5e244e`}
               alt="Mi perfil" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', border: '2px solid #e68457', cursor: 'pointer' }}
             />
-            <div style={{ position: 'absolute', top: 0, right: 0, width: 12, height: 12, background: '#10B981', borderRadius: '50%', border: '2px solid #5e244e' }} />
+            <div className="home-avatar-status" style={{ position: 'absolute', top: 0, right: 0, width: 12, height: 12, background: '#10B981', borderRadius: '50%' }} />
           </Link>
-        </div>
 
-        <div style={{ position: 'relative' }}>
-          <input
-            type="text" placeholder="¿Qué quieres pedir hoy?" aria-label="Buscar productos y comercios"
-            value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
-            onFocus={() => setSearchFocus(true)} onBlur={() => setSearchFocus(false)}
-            style={{
-              width: '100%', padding: '12px 16px 12px 48px', borderRadius: 9999,
-              border: 'none', background: '#fff', color: '#374151', fontSize: 14,
-              outline: searchFocus ? '2px solid #e68457' : 'none', outlineOffset: 2,
-              boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)',
-            }}
-          />
-          <svg aria-hidden="true" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#aa1c41' }} xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-          <div style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: '#ffe8b4', padding: 8, borderRadius: '50%', cursor: 'pointer' }}>
-            <svg style={{ color: '#5e244e', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <div className="home-header-search" style={{ position: 'relative' }}>
+            <input
+              className="home-search-input"
+              type="text" placeholder="¿Qué quieres pedir hoy?" aria-label="Buscar productos y comercios"
+              value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
+              onFocus={() => setSearchFocus(true)} onBlur={() => setSearchFocus(false)}
+              style={{
+                width: '100%', padding: '12px 16px 12px 48px', borderRadius: 9999,
+                background: '#fff', color: '#374151', fontSize: 14,
+                outline: searchFocus ? '2px solid #e68457' : 'none', outlineOffset: 2,
+                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)',
+              }}
+            />
+            <svg aria-hidden="true" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#aa1c41' }} xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <div style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: '#ffe8b4', padding: 8, borderRadius: '50%', cursor: 'pointer' }}>
+              <svg style={{ color: '#5e244e', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            </div>
           </div>
         </div>
       </header>
 
-      <main style={{ padding: '16px 16px 0', display: 'flex', flexDirection: 'column', gap: 32 }}>
+      <main className="app-main">
+        <div className={`home-layout${banners.length ? ' has-banners' : ''}`}>
+          {banners.length > 0 && (
+            <aside className="home-banner-stack" aria-label="Promociones destacadas">
+              {banners.map(promo => (
+                <BannerCard
+                  key={promo.id}
+                  promo={promo}
+                  onSelect={() => seleccionarBanner(promo)}
+                />
+              ))}
+            </aside>
+          )}
+
+          <div className="home-sections">
         {banners.length > 0 && (
-          <section aria-roledescription="carrusel" aria-label="Promociones destacadas" style={{ position: 'relative' }}
+          <section className="home-carousel" aria-roledescription="carrusel" aria-label="Promociones destacadas" style={{ position: 'relative' }}
             onMouseEnter={() => setCarouselPausado(true)}
             onMouseLeave={() => setCarouselPausado(false)}
             onFocus={() => setCarouselPausado(true)}
@@ -294,52 +362,12 @@ export default function Home() {
               >
                 {banners.map((promo, bi) => (
                   <div key={promo.id} style={{ flex: '0 0 100%', minWidth: '100%' }} aria-hidden={bi !== currentSlide}>
-                    <div
-                      role={(promo.comercioId || promo.link) ? 'link' : undefined}
-                      tabIndex={bi === currentSlide && (promo.comercioId || promo.link) ? 0 : -1}
-                      aria-label={promo.titulo}
-                      onClick={() => {
-                        if (promo.comercioId) navigate(`/comercios/${promo.comercioId}`);
-                        else if (promo.link) {
-                          const url = promo.link.startsWith('http') ? promo.link : 'https://' + promo.link;
-                          if (url && !url.includes('/api')) window.location.href = url;
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key !== 'Enter' && e.key !== ' ') return;
-                        e.preventDefault();
-                        if (promo.comercioId) navigate(`/comercios/${promo.comercioId}`);
-                        else if (promo.link) {
-                          const url = promo.link.startsWith('http') ? promo.link : 'https://' + promo.link;
-                          if (url && !url.includes('/api')) window.location.href = url;
-                        }
-                      }}
-                      style={{
-                        borderRadius: 16, overflow: 'hidden', minHeight: 200, position: 'relative', display: 'flex',
-                        background: promo.imagen
-                          ? `url(${promo.imagen}) center/cover no-repeat`
-                          : 'linear-gradient(135deg, #aa1c41, #e68457)',
-                        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-                        cursor: promo.comercioId || promo.link ? 'pointer' : 'default',
-                      }}
-                    >
-                      <div style={{ padding: 20, color: '#fff', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                        <span style={{
-                          background: '#ffe8b4', color: '#5e244e', fontSize: 10, fontWeight: 700,
-                          padding: '4px 8px', borderRadius: 9999, textTransform: 'uppercase', letterSpacing: '0.05em', alignSelf: 'flex-start',
-                        }}>
-                          {promo.tipo === 'banner' ? 'Anuncio' : 'Oferta Especial'}
-                        </span>
-                        <p style={{ fontSize: 20, fontWeight: 600, marginTop: 8, marginBottom: 0, lineHeight: 1.2 }}>{promo.titulo}</p>
-                        <p style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>{promo.descripcion}</p>
-                        <span style={{
-                          marginTop: 16, background: '#5e244e', color: '#fff', fontSize: 13,
-                          fontWeight: 600, padding: '8px 16px', borderRadius: 9999, alignSelf: 'flex-start',
-                        }}>
-                          {promo.comercioId || promo.link ? 'Pedir' : 'Ver más'}
-                        </span>
-                      </div>
-                    </div>
+                    <BannerCard
+                      promo={promo}
+                      onSelect={() => seleccionarBanner(promo)}
+                      tabIndex={bi === currentSlide ? 0 : -1}
+                      ariaHidden={bi !== currentSlide}
+                    />
                   </div>
                 ))}
               </div>
@@ -550,62 +578,13 @@ export default function Home() {
               </>
             )}
 
-            {(!searchTerm || tabResultados === 'consumo' || tabResultados === 'tiendas') && (!searchTerm ? resultados.comercios.slice(0, 10) : (tabResultados === 'tiendas' ? resultados.tiendas : resultados.consumo).slice(0, 10)).map((com, i) => (
-              <Link key={com.id} to={`/comercios/${com.id}`} style={{ textDecoration: 'none' }}>
-                <div style={{
-                  background: '#fff', borderRadius: 16, padding: 12, display: 'flex',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.05)', border: '1px solid #f3f4f6',
-                  position: 'relative', overflow: 'hidden', cursor: 'pointer',
-                }}>
-                  <div style={{
-                    position: 'absolute', top: 0, left: 0, width: 4, height: '100%',
-                    background: i % 2 === 0 ? '#aa1c41' : '#e68457',
-                  }} />
-                  <div style={{
-                    width: 96, height: 96, borderRadius: 12, background: '#ffe8b4',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 28, fontWeight: 700, color: '#5e244e', flexShrink: 0, overflow: 'hidden',
-                  }}>
-                    {com.logo ? (
-                      <img src={com.logo} alt={com.nombreNegocio} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      com.nombreNegocio?.[0] || '?'
-                    )}
-                  </div>
-                  <div style={{ marginLeft: 16, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <h4 style={{ fontSize: 15, fontWeight: 700, color: '#1f2937' }}>{com.nombreNegocio}</h4>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{
-                          fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-                          background: com.abierto === 'true' ? '#DCFCE7' : '#FEE2E2',
-                          color: com.abierto === 'true' ? '#166534' : '#991B1B',
-                          display: 'flex', alignItems: 'center', gap: 4
-                        }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: com.abierto === 'true' ? '#16A34A' : '#DC2626' }} />
-                          {com.abierto === 'true' ? 'Abierto' : 'Cerrado'}
-                        </span>
-                        <div style={{ background: '#ffe8b4', padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 700, color: '#5e244e', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <svg style={{ color: '#e68457' }} xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                          {parseFloat(com.calificacionPromedio || 0).toFixed(1)}
-                        </div>
-                      </div>
-                    </div>
-                    <p style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>{com.categoria || 'General'} {com.rangoPrecio ? `• ${com.rangoPrecio}` : ''}</p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, fontSize: 12 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#6b7280' }}>
-                        <svg style={{ color: '#e68457' }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        {formatTiempoEstimado(com.tiempoEstimado) || '25-35'} min
-                      </span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#6b7280' }}>
-                        <svg style={{ color: '#aa1c41' }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 17h14M5 12h14M5 7h14"/></svg>
-                        {com.costoEnvio ? `$${parseInt(com.costoEnvio).toLocaleString()}` : 'Gratis'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            ))}
+            {(!searchTerm || tabResultados === 'consumo' || tabResultados === 'tiendas') && (
+              <div className="card-grid home-card-grid">
+                {(!searchTerm ? resultados.comercios.slice(0, 10) : (tabResultados === 'tiendas' ? resultados.tiendas : resultados.consumo).slice(0, 10)).map((com, i) => (
+                  <ComercioCard key={com.id} com={com} accent={i % 2 === 0 ? '#aa1c41' : '#e68457'} />
+                ))}
+              </div>
+            )}
             {!searchTerm && resultados.comercios.length > 10 && (
               <Link to="/comercios" style={{ alignSelf: 'center', fontSize: 13, fontWeight: 700, color: '#5e244e', background: '#fff', border: '1px solid #f3f4f6', borderRadius: 9999, padding: '10px 20px', textDecoration: 'none' }}>
                 Ver todos los comercios →
@@ -629,6 +608,8 @@ export default function Home() {
           <p style={{ fontSize: 10, color: '#9ca3af', margin: '8px 0 0' }}>
             Hecha con apoyo de IA 🤖
           </p>
+        </div>
+          </div>
         </div>
       </main>
 

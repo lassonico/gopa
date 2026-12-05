@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useAuth } from '../App';
-import { requestFcmToken, refreshFcmToken } from '../services/firebase';
+import { requestFcmToken, refreshFcmToken, notifPermission } from '../services/firebase';
 import { auth as authApi } from '../services/api';
 
 const CLAVE = 'fcmToken';
@@ -19,6 +19,7 @@ export default function FcmTokenSync() {
     // forzar=true recrea la suscripción (recupera tokens muertos), pero con
     // límite de 1 vez al día para no generar tokens basura en cada apertura.
     const sincronizar = async (permitirForzar) => {
+      if (notifPermission() !== 'granted') return;
       try {
         const ultimoForzado = Number(localStorage.getItem(CLAVE_FORZADO) || 0);
         // Rebindeo único: enlaza la suscripción al SW de Firebase (no al del PWA).

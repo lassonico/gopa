@@ -336,7 +336,277 @@ input, textarea, select {
 
 @media (min-width: 768px) {
   .container {
-    max-width: 768px;
+    max-width: 900px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .container {
+    max-width: 1000px;
+  }
+}
+
+/* --- Shell responsive (móvil → tablet → escritorio) --- */
+.app-page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  min-height: 100vh;
+  padding-bottom: 96px;
+}
+
+.app-header {
+  background: linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%);
+  color: #fff;
+  padding: 16px 16px 20px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.32);
+  overflow: hidden;
+}
+
+.app-content {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.app-main {
+  padding: 16px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.page-body {
+  padding: 16px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.card-grid > * {
+  min-width: 0;
+}
+
+.comercio-card-link {
+  display: block;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.comercio-card {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #f3f4f6;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.comercio-card-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 100%;
+}
+
+.comercio-card-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #ffe8b4;
+  color: #5e244e;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.comercio-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.comercio-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comercio-card-name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #1f2937;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comercio-card-badges {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.comercio-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.comercio-badge.is-open {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.comercio-badge.is-closed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.comercio-badge.is-rating {
+  background: #ffe8b4;
+  color: #5e244e;
+}
+
+.comercio-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.comercio-card-category {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #6b7280;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comercio-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.comercio-card-meta span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #6b7280;
+}
+
+@media (max-width: 639px) {
+  .comercio-card {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .comercio-card-logo {
+    width: 72px;
+    height: 72px;
+    font-size: 24px;
+  }
+
+  .comercio-card-badges {
+    gap: 4px;
+  }
+
+  .comercio-badge {
+    padding: 2px 6px;
+  }
+
+  .comercio-card-meta {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 359px) {
+  .comercio-card-logo {
+    width: 60px;
+    height: 60px;
+    font-size: 20px;
+  }
+}
+
+@media (min-width: 640px) {
+  .app-content { padding: 20px; gap: 16px; }
+  .app-main { padding: 20px 20px 0; gap: 36px; }
+}
+
+@media (min-width: 768px) {
+  .app-header { padding: 24px 24px 28px; }
+  .page-body { padding: 24px; }
+  .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}
+
+@media (min-width: 1024px) {
+  .app-content { padding: 24px; gap: 20px; }
+  .app-main { padding: 24px 24px 0; gap: 40px; }
+}
+
+@media (min-width: 1200px) {
+  .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.app-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #fff;
+  border-top: 1px solid #e5e7eb;
+  box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.05);
+  padding: 12px 24px;
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  z-index: 50;
+}
+
+@media (min-width: 768px) {
+  .app-nav {
+    left: 50%;
+    right: auto;
+    bottom: 16px;
+    width: min(560px, calc(100% - 32px));
+    transform: translateX(-50%);
+    border: 1px solid #e5e7eb;
+    border-radius: 24px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
   }
 }
 
@@ -562,6 +832,136 @@ img {
 a img, button img, [role="link"] img, [role="tab"] img {
   pointer-events: none;
 }
+/* --- Home responsive --- */
+.home-header-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "address avatar"
+    "search search";
+  align-items: center;
+  gap: 12px;
+}
+
+.home-header-address {
+  grid-area: address;
+  min-width: 0;
+}
+
+.home-header-avatar {
+  grid-area: avatar;
+  justify-self: end;
+}
+
+.home-header-search {
+  grid-area: search;
+}
+
+.home-address-label {
+  color: #ffe8b4;
+}
+
+.home-address-value {
+  color: #fff;
+}
+
+.home-address-chevron {
+  color: #e68457;
+}
+
+.home-avatar-status {
+  border: 2px solid #5e244e;
+}
+
+.home-search-input {
+  border: 1px solid transparent;
+}
+
+.home-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+.home-banner-stack {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .home-sections {
+    gap: 36px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .home-header {
+    background: #f8f9fa;
+    color: #1f2937;
+    padding: 20px 24px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .home-header-grid {
+    grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.4fr) auto;
+    grid-template-areas: "address search avatar";
+    gap: 24px;
+  }
+
+  .home-address-label {
+    color: #6b7280;
+  }
+
+  .home-address-value {
+    color: #1f2937;
+  }
+
+  .home-address-chevron {
+    color: #5e244e;
+  }
+
+  .home-avatar-status {
+    border-color: #f8f9fa;
+  }
+
+  .home-search-input {
+    border: 1px solid #e5e7eb;
+  }
+
+  .home-layout.has-banners {
+    display: grid;
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  .home-banner-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .home-carousel {
+    display: none;
+  }
+
+  .home-sections {
+    gap: 28px;
+  }
+
+  .home-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .home-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media print {
   body > * {
     display: none !important;

@@ -191,21 +191,9 @@ export default function Carrito() {
 
   if (items.length === 0) {
     return (
-      <div style={{ maxWidth: 480,  margin: '0 auto', paddingBottom: "120px", minHeight: "100vh"}}>
-      <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center', 
-          background: 'linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%)',
-          color: '#fff',
-          padding: '16px 16px 20px',
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-          borderBottomLeftRadius: 24,
-          borderBottomRightRadius: 24,
-          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.32)'}}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, margin: '4px 0 4px' }} >Carrito</h1>
+      <div className="app-page" style={{ maxWidth: 720, paddingBottom: 120 }}>
+      <div className="app-header">
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '4px 0 4px' }}>Carrito</h1>
       </div>
         <div className="empty-state">
           <h3>Carrito vacío</h3>
@@ -216,21 +204,9 @@ export default function Carrito() {
   }
 
   return (
-    <div style={{ maxWidth: 480,  margin: '0 auto', paddingBottom: "120px", minHeight: "100vh"}}>
-      <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          background: 'linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%)',
-          color: '#fff',
-          padding: '16px 16px 20px',
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-          borderBottomLeftRadius: 24,
-          borderBottomRightRadius: 24,
-          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.32)' }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, margin: '4px 0 4px' }} >Carrito</h1>
+    <div className="app-page" style={{ maxWidth: 720, paddingBottom: 120 }}>
+      <div className="app-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '4px 0 4px' }}>Carrito</h1>
         <button onClick={clearCart} style={{
           background: 'none', border: '1px solid var(--gray-300)', borderRadius: 8, padding: '6px 12px',
           fontSize: 12, color: 'var(--danger)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4
@@ -240,6 +216,7 @@ export default function Carrito() {
         </button>
       </div>
 
+      <div className="page-body">
       {!mismoComercio && (
         <div style={{ background: '#FEE2E2', color: '#991B1B', padding: 12, borderRadius: 8, marginBottom: 12, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -465,6 +442,7 @@ export default function Carrito() {
         <button onClick={realizarPedido} className="btn btn-primary" style={{ marginTop: 16 }} disabled={loading || !mismoComercio}>
           {loading ? 'Procesando...' : !mismoComercio ? 'Selecciona un solo comercio' : 'Realizar Pedido'}
         </button>
+      </div>
       </div>
       <AlertModal show={!!alert} title={alert?.title} message={alert?.message} onClose={() => {
         setAlert(null);

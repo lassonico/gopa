@@ -9,6 +9,7 @@ import Mandados from './pages/Mandados';
 import NoEncontrado from './pages/NoEncontrado';
 import PushListener from './components/PushListener';
 import FcmTokenSync from './components/FcmTokenSync';
+import NotifPermission from './components/NotifPermission';
 import Loader from './components/Loader';
 
 export const AuthContext = createContext(null);
@@ -62,7 +63,10 @@ export default function App() {
                 <h2 style={{ margin: 0, fontSize: 18 }}>GoPalermo Domiciliario</h2>
                 <p style={{ margin: '4px 0 0', fontSize: 12, opacity: 0.8 }}>{user.nombre}</p>
               </div>
-              <button onClick={logout} style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, cursor: 'pointer' }}>Salir</button>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <NotifPermission />
+                <button onClick={logout} style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, cursor: 'pointer' }}>Salir</button>
+              </div>
             </div>
           </div>
           <Routes>

@@ -32,6 +32,11 @@ try {
 
 export { auth, messaging };
 
+export function notifPermission() {
+  if (typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission;
+}
+
 export async function requestFcmToken() {
   if (!messaging) return null;
   try {

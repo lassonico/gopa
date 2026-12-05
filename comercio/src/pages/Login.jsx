@@ -20,6 +20,14 @@ export default function Login() {
     e.preventDefault();
     setError('');
     setLoading(true);
+    // El navegador exige que el permiso se pida dentro del gesto del usuario.
+    // Se solicita aquí, antes de cualquier await, para que no se suprima.
+    let permiso = null;
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        permiso = Notification.requestPermission();
+      }
+    } catch {}
     try {
       const { data } = await auth.login({ email, password, turnstileToken });
       if (data.user.rol !== 'comercio') {
@@ -27,6 +35,7 @@ export default function Login() {
         return;
       }
       login(data.user, data.token);
+      if (permiso) { try { await permiso; } catch {} }
       try { const fcmToken = await requestFcmToken(); if (fcmToken) await auth.updateFcmToken(fcmToken); } catch {}
     } catch (err) {
       setError(err.response?.data?.error || 'Error al iniciar sesión');

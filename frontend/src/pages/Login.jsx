@@ -5,7 +5,6 @@ import Turnstile, { TURNSTILE_ENABLED } from '../components/Turnstile';
 import { useToast } from '../components/Toast';
 import { validateLogin } from '../utils/validation';
 import { useAuth } from '../App';
-import { requestFcmToken } from '../services/firebase';
 import logo from '/GoPalermoClaro.svg';
 import DataPixelArc from '../components/DataPixelArc';
 
@@ -60,7 +59,6 @@ export default function Login() {
           try {
             const { data } = await auth.googleLogin({ access_token: resp.access_token });
             login(data.user, data.token);
-            try { const fcmToken = await requestFcmToken(); if (fcmToken) await auth.updateFcmToken(fcmToken); } catch {}
           } catch (err) {
             toast.error(err.response?.data?.error || 'Error al autenticar con Google');
           } finally {
@@ -89,7 +87,6 @@ export default function Login() {
     try {
       const { data } = await auth.login({ email, password, turnstileToken });
       login(data.user, data.token);
-      try { const fcmToken = await requestFcmToken(); if (fcmToken) await auth.updateFcmToken(fcmToken); } catch {}
     } catch (err) {
       toast.error(err.response?.data?.error || 'Error al iniciar sesión');
     } finally {

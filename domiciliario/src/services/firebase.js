@@ -22,11 +22,19 @@ try {
   console.warn('Firebase no configurado:', e.message);
 }
 
+export function notifPermission() {
+  if (typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission;
+}
+
 export async function requestFcmToken() {
   if (!messaging) return null;
   try {
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return null;
+    if (permission !== 'granted') {
+      console.warn('Permiso de notificaciones no concedido:', permission);
+      return null;
+    }
     // Fuerza una suscripción NUEVA: si la actual quedó vencida (FCM responde
     // "unregistered"), getToken() devuelve el mismo token muerto. Al
     // desuscribirnos y volver a pedir, FCM registra un token válido.

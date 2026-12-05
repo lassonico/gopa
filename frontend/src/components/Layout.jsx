@@ -24,11 +24,7 @@ export default function Layout() {
       <Outlet />
       <InstallBanner />
 
-      <nav style={{
-        position: 'fixed', bottom: 0, width: '100%', background: '#fff',
-        borderTop: '1px solid #e5e7eb', boxShadow: '0 -4px 6px -1px rgba(0,0,0,0.05)',
-        padding: '12px 24px', borderTopLeftRadius: 24, borderTopRightRadius: 24, zIndex: 50,
-      }}>
+      <nav className="app-nav">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <NavItem to="/" end icon={<svg fill="currentColor" viewBox="0 0 24 24" width="20" height="20"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>} label="Inicio" />
           <NavItem to="/favoritos" icon={<svg fill="currentColor" viewBox="0 0 24 24" width="20" height="20"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>} label="Favoritos" />

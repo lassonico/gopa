@@ -56,11 +56,12 @@ export default function Pedidos() {
   if (loading) return <div className="loading"><Loader /></div>;
 
   return (
-    <div style={{ maxWidth: 480,  margin: '0 auto', paddingBottom: "80px", minHeight: "100vh"}}>
-      <div style={{ background: 'linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%)', color: '#fff', padding: '16px 16px 20px',
-        position: 'sticky', top: 0, zIndex: 50, borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
-        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.32)' }} ><h1 style={{ fontSize: 24, fontWeight: 800, margin: '4px 0 4px' }}>Mis Pedidos</h1></div>
+    <div className="app-page" style={{ maxWidth: 720 }}>
+      <div className="app-header">
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '4px 0 4px' }}>Mis Pedidos</h1>
+      </div>
 
+      <div className="page-body">
       {list.length === 0 ? (
         <div className="empty-state">
           <h3>No tienes pedidos</h3>
@@ -99,6 +100,7 @@ export default function Pedidos() {
           )}
         </div>
       ))}
+      </div>
 
       <AlertModal show={!!alert} title={alert?.title} message={alert?.message} onClose={() => setAlert(null)} />
     </div>

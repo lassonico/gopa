@@ -32,6 +32,7 @@ import NoEncontrado from './pages/NoEncontrado';
 import Layout from './components/Layout';
 import PushListener from './components/PushListener';
 import FcmTokenSync from './components/FcmTokenSync';
+import NotifPermissionModal from './components/NotifPermissionModal';
 import BannerCookies from './components/BannerCookies';
 import Loader from './components/Loader';
 
@@ -137,6 +138,7 @@ export default function App() {
       </Routes>
       <PushListener />
       <FcmTokenSync />
+      <NotifPermissionModal />
       <BannerCookies />
       </CartProvider>
       </DataProvider>

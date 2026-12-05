@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import Loader from '../components/Loader';
+import SecondaryPage from '../components/SecondaryPage';
 
 export default function Servicios() {
   const navigate = useNavigate();
@@ -9,32 +10,12 @@ export default function Servicios() {
   if (!loaded) return <div className="loading"><Loader /></div>;
 
   return (
-    <div style={{ maxWidth: 480,  margin: '0 auto', paddingBottom: 80, minHeight: "100vh"}}>
-      <div style={{
-        background: 'linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%)',
-        color: '#fff',
-        padding: '16px 16px 20px',
-        marginBottom: 16,
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        borderBottomLeftRadius: 24,
-        borderBottomRightRadius: 24,
-        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.32)',
-        overflow: 'hidden'}}>
-        <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 16, marginBottom: 8, cursor: 'pointer' }}>
-          ← Volver
-        </button>
-        <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#ffe8b4', margin: 0 }}>
-          Plomería · Trasteos · Reparaciones
-        </p>
-        <h1 style={{ fontSize: 24, fontWeight: 800, margin: '4px 0 4px' }}>Servicios</h1>
-        <p style={{ fontSize: 13, opacity: 0.95, margin: 0 }}>
-          {serviciosList.length > 0 ? `${serviciosList.length} servicio${serviciosList.length !== 1 ? 's' : ''} disponible${serviciosList.length !== 1 ? 's' : ''}` : 'Servicios para tu hogar y negocio'}
-        </p>
-      </div>
-
-      {serviciosList.length === 0 && (
+    <SecondaryPage
+      title="Servicios"
+      kicker="Plomería · Trasteos · Reparaciones"
+      subtitle={serviciosList.length > 0 ? `${serviciosList.length} servicio${serviciosList.length !== 1 ? 's' : ''} disponible${serviciosList.length !== 1 ? 's' : ''}` : 'Servicios para tu hogar y negocio'}
+    >
+      {serviciosList.length === 0 ? (
         <div style={{
           background: '#fff', borderRadius: 16, padding: 24, textAlign: 'center',
           boxShadow: '0 1px 3px rgba(0,0,0,0.05)', border: '1px dashed #d1d5db',
@@ -47,9 +28,8 @@ export default function Servicios() {
             Pronto tendremos plomería, trasteos, reparaciones y más disponibles para ti.
           </p>
         </div>
-      )}
-      {serviciosList.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '0 16px' }}>
+      ) : (
+        <div className="card-grid">
           {serviciosList.map(s => (
             <div key={s.id} role="link" tabIndex={0} aria-label={`Ver servicio ${s.nombre}`}
               onClick={() => navigate(`/servicios/${s.id}`)}
@@ -82,6 +62,6 @@ export default function Servicios() {
           ))}
         </div>
       )}
-    </div>
+    </SecondaryPage>
   );
 }
