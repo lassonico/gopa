@@ -4,10 +4,17 @@ const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverif
 
 module.exports = function verifyTurnstile(action) {
   return async function verifyTurnstileHandler(req, res, next) {
-    if (!config.turnstile.secretKey) return next();
+    if (!config.turnstile.secretKey) {
+      if (config.nodeEnv === 'production') {
+        console.error('[Turnstile] TURNSTILE_SECRET_KEY no configurada en producción');
+        return res.status(503).json({ error: 'Verificación de seguridad no configurada' });
+      }
+      return next();
+    }
 
     const origin = (req.headers.origin || '').toLowerCase();
-    const esDesarrolloLocal = origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+    const esDesarrolloLocal = config.nodeEnv !== 'production' &&
+      (origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1'));
     if (esDesarrolloLocal) return next();
 
     const token = req.body && (req.body.turnstileToken || req.body.cfTurnstileToken);

@@ -58,8 +58,7 @@ exports.create = async (req, res, next) => {
       fechaRegistro: new Date().toISOString()
     };
     await repository.create(SHEET, nuevo);
-    const { password: _, resetToken, ...safe } = nuevo;
-    res.status(201).json(safe);
+    res.status(201).json(usuarioSeguro(nuevo));
   } catch (error) {
     next(error);
   }
@@ -68,8 +67,7 @@ exports.create = async (req, res, next) => {
 exports.getAll = async (req, res, next) => {
   try {
     const users = await repository.findAll(SHEET);
-    const safe = users.map(({ password, resetToken, ...u }) => u);
-    res.json(safe);
+    res.json(users.map(usuarioSeguro));
   } catch (error) {
     next(error);
   }
@@ -82,8 +80,7 @@ exports.getById = async (req, res, next) => {
     if (!puedeActuar(req, req.params.id)) {
       return res.status(403).json({ error: 'No tienes permisos para esta acción' });
     }
-    const { password, resetToken, ...safe } = user;
-    res.json(safe);
+    res.json(usuarioSeguro(user));
   } catch (error) {
     next(error);
   }
@@ -177,30 +174,27 @@ exports.verificarCodigoFirebase = async (req, res, next) => {
     const user = await repository.findById(SHEET, req.params.id);
     if (!user) return res.status(404).json({ error: 'Usuario no encontrado' });
 
-    const { idToken, phoneNumber } = req.body;
-    if (!idToken) {
+    const { idToken } = req.body || {};
+    if (!idToken || typeof idToken !== 'string') {
       return res.status(400).json({ error: 'Token de verificación de Firebase no proporcionado.' });
     }
 
-    let verifiedPhone = phoneNumber;
-    try {
-      const authAdmin = getFirebaseAuth();
-      if (authAdmin) {
-        const decoded = await authAdmin.verifyIdToken(idToken);
-        if (decoded.phone_number) {
-          verifiedPhone = decoded.phone_number;
-        }
-      }
-    } catch (firebaseErr) {
-      console.warn('Error verificando idToken de Firebase:', firebaseErr.message);
-      if (!verifiedPhone) {
-        return res.status(400).json({ error: 'No se pudo validar el token de verificación de Firebase.' });
-      }
+    const authAdmin = getFirebaseAuth();
+    if (!authAdmin) {
+      return res.status(503).json({ error: 'Verificación de Firebase no disponible.' });
     }
 
-    const telefonoFinal = verifiedPhone || user.telefono;
+    let decoded;
+    try {
+      decoded = await authAdmin.verifyIdToken(idToken);
+    } catch (firebaseErr) {
+      console.warn('Error verificando idToken de Firebase:', firebaseErr.message);
+      return res.status(400).json({ error: 'No se pudo validar el token de verificación de Firebase.' });
+    }
+
+    const telefonoFinal = decoded.phone_number;
     if (!telefonoFinal) {
-      return res.status(400).json({ error: 'Número de teléfono no identificado.' });
+      return res.status(400).json({ error: 'El token no contiene un teléfono verificado.' });
     }
 
     await repository.update(SHEET, user.id, {

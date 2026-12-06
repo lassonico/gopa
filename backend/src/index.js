@@ -57,11 +57,9 @@ app.use(helmet({
   xssFilter: true,
 }));
 app.use(cookieParser());
-app.use(csrfProtection);
-app.use('/uploads', express.static(path.join(__dirname, '../data/images')));
 app.use(cors({
   origin: (origin, callback) => {
-    const allowedOrigins = process.env.CORS_ORIGIN?.split(',') || [];
+    const allowedOrigins = process.env.CORS_ORIGIN?.split(',').map(o => o.trim()) || [];
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
@@ -74,6 +72,8 @@ app.use(cors({
   exposedHeaders: ['X-Total-Count'],
   maxAge: 86400,
 }));
+app.use(csrfProtection);
+app.use('/uploads', express.static(path.join(__dirname, '../data/images')));
 app.use(morgan('dev'));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true }));

@@ -20,6 +20,12 @@ const authenticate = (req, res, next) => {
   }
   try {
     const decoded = jwt.verify(token, config.jwt.secret);
+    const esRefresh = decoded.type === 'refresh' || decoded.typ === 'refresh';
+    const esPruebaSms = decoded.typ === 'sms_verification' || decoded.canal === 'sms';
+    const tipoInvalido = decoded.typ && decoded.typ !== 'access';
+    if (esRefresh || esPruebaSms || tipoInvalido || !decoded.id || !decoded.rol) {
+      return res.status(401).json({ error: 'Token inválido o expirado' });
+    }
     req.user = decoded;
     next();
   } catch (err) {

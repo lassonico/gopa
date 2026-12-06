@@ -5,10 +5,35 @@ const cloudinaryService = require('../../services/cloudinary.service');
 
 const SHEET = 'Comercios';
 
+const CAMPOS_PUBLICOS = [
+  'id', 'nombreNegocio', 'direccion', 'horarios', 'categoria', 'redesSociales',
+  'descripcion', 'logo', 'fachada', 'fotografias', 'productosPrincipales',
+  'cobraEmpaque', 'tipoEmpaque', 'valorEmpaque', 'ciudad', 'costoEnvio',
+  'tiempoEstimado', 'rangoPrecio', 'calificacionPromedio', 'totalCalificaciones',
+  'activo'
+];
+
 function conEstadoAbierto(comercio) {
   const horarioAbierto = esAbiertoAhora(comercio.horarios);
   const abierto = comercio.activo !== 'false' && horarioAbierto;
   return { ...comercio, abierto: abierto ? 'true' : 'false', horarioAbierto: horarioAbierto ? 'true' : 'false' };
+}
+
+function aPublico(comercio) {
+  const salida = {};
+  for (const campo of CAMPOS_PUBLICOS) {
+    if (comercio[campo] !== undefined) salida[campo] = comercio[campo];
+  }
+  salida.abierto = comercio.abierto;
+  salida.horarioAbierto = comercio.horarioAbierto;
+  return salida;
+}
+
+function autorizarComercio(req, res) {
+  if (req.user?.rol === 'admin') return true;
+  if (req.user?.rol === 'comercio' && req.user.comercioId === req.params.id) return true;
+  res.status(403).json({ error: 'No tienes permisos para esta acción' });
+  return false;
 }
 
 exports.getAll = async (req, res, next) => {
@@ -16,6 +41,7 @@ exports.getAll = async (req, res, next) => {
     const comercios = await repository.findWithFilters(SHEET, { estado: 'aprobado' });
     const resultado = comercios
       .map(conEstadoAbierto)
+      .map(aPublico)
       .sort((a, b) => (a.abierto === b.abierto ? 0 : a.abierto === 'true' ? -1 : 1));
     res.json(resultado);
   } catch (error) {
@@ -52,7 +78,7 @@ exports.getById = async (req, res, next) => {
   try {
     const comercio = await repository.findById(SHEET, req.params.id);
     if (!comercio) return res.status(404).json({ error: 'Comercio no encontrado' });
-    res.json(conEstadoAbierto(comercio));
+    res.json(aPublico(conEstadoAbierto(comercio)));
   } catch (error) {
     next(error);
   }
@@ -127,6 +153,7 @@ exports.create = async (req, res, next) => {
 
 exports.toggleActivo = async (req, res, next) => {
   try {
+    if (!autorizarComercio(req, res)) return;
     const comercio = await repository.findById(SHEET, req.params.id);
     if (!comercio) return res.status(404).json({ error: 'Comercio no encontrado' });
     const nuevoEstado = comercio.activo === 'true' ? 'false' : 'true';
@@ -359,6 +386,7 @@ exports.resetPasswordAdmin = async (req, res, next) => {
 
 exports.subirLogo = async (req, res, next) => {
   try {
+    if (!autorizarComercio(req, res)) return;
     if (!req.file) {
       return res.status(400).json({ error: 'Archivo requerido' });
     }
@@ -390,6 +418,7 @@ exports.subirLogo = async (req, res, next) => {
 
 exports.eliminarLogo = async (req, res, next) => {
   try {
+    if (!autorizarComercio(req, res)) return;
     const comercio = await repository.findById(SHEET, req.params.id);
     if (!comercio) return res.status(404).json({ error: 'Comercio no encontrado' });
     if (comercio.logo) {
@@ -475,26 +504,33 @@ exports.updateIpWhitelist = async (req, res, next) => {
 
 exports.testIpWhitelist = async (req, res, next) => {
   try {
+    if (!autorizarComercio(req, res)) return;
+
     const { ip } = req.body;
-    
-    if (!ip) {
+
+    if (typeof ip !== 'string' || !ip.trim()) {
       return res.status(400).json({ error: 'IP a testear requerida' });
     }
-    
+
     const comercio = await repository.findById(SHEET, req.params.id);
     if (!comercio) {
       return res.status(404).json({ error: 'Comercio no encontrado' });
     }
-    
+
+    let allowedIps = [];
+    try {
+      const parsed = JSON.parse(comercio.allowedIps || '[]');
+      if (Array.isArray(parsed)) allowedIps = parsed;
+    } catch {}
+
     const { ipMatches } = require('../../middleware/ipWhitelist.middleware');
-    const allowedIps = comercio.allowedIps || [];
-    
-    const isAllowed = allowedIps.length === 0 || allowedIps.some(pattern => ipMatches(ip, pattern));
-    
+    const ipLimpia = ip.trim();
+    const isAllowed = allowedIps.length === 0 || allowedIps.some(pattern => ipMatches(ipLimpia, pattern));
+
     res.json({ 
-      testedIp: ip,
+      testedIp: ipLimpia,
       isAllowed,
-      allowedIps: comercio.allowedIps || [],
+      allowedIps,
       message: isAllowed ? 'IP permitida' : 'IP bloqueada'
     });
   } catch (error) {

@@ -89,6 +89,32 @@ describe('Pedidos - creación', () => {
     expect(res.body.total).toBe(7600);
   });
 
+  it('aplica cupón y registra su uso', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Cupones', {
+      id: 'cu-pedido', codigo: 'PEDIDO10', tipo: 'porcentaje', valor: '10',
+      compraMinima: '0', usosActuales: '0', activo: 'true',
+    });
+
+    const res = await request(app)
+      .post('/api/pedidos')
+      .set('Authorization', `Bearer ${global.generateTestToken({ rol: 'cliente' })}`)
+      .send({
+        comercioId: 'com-1',
+        productos: [{ id: 'prod-1', cantidad: 2 }],
+        metodoPago: 'efectivo',
+        codigoCupon: 'PEDIDO10',
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.codigoCupon).toBe('PEDIDO10');
+    expect(res.body.descuento).toBe(500);
+    expect(res.body.total).toBe(7100);
+
+    const cupon = await repo.findById('Cupones', 'cu-pedido');
+    expect(cupon.usosActuales).toBe('1');
+  });
+
   it('crea pedido programado a futuro', async () => {
     const app = buildApp();
     const futura = new Date(Date.now() + 2 * 86400000).toISOString();
@@ -199,6 +225,90 @@ describe('Pedidos - listado por rol', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
   });
+
+  it('cliente no ve pedidos ajenos al filtrar varios estados', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const sufijo = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const propio = `pd-multi-propio-${sufijo}`;
+    const ajeno = `pd-multi-ajeno-${sufijo}`;
+    await repo.create('Pedidos', { id: propio, clienteId: 'test-user-id', comercioId: 'com-1', total: '5', estado: 'pendiente' });
+    await repo.create('Pedidos', { id: ajeno, clienteId: 'otro-usuario', comercioId: 'com-1', total: '9', estado: 'confirmado' });
+
+    const res = await request(app)
+      .get('/api/pedidos/?estado=pendiente,confirmado')
+      .set('Authorization', `Bearer ${global.generateTestToken({ rol: 'cliente' })}`);
+
+    expect(res.status).toBe(200);
+    const ids = res.body.map(p => p.id);
+    expect(ids).toContain(propio);
+    expect(ids).not.toContain(ajeno);
+  });
+});
+
+describe('Pedidos - ownership al actualizar', () => {
+  it('comercio no puede modificar un pedido de otro comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-ajeno-upd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'cli-ajeno', comercioId: 'otro-comercio', total: '5000',
+      estado: 'pendiente', direccionEntrega: 'Original',
+    });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ direccionEntrega: 'Hackeada', total: '1', estado: 'entregado' });
+
+    expect(res.status).toBe(403);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.direccionEntrega).toBe('Original');
+    expect(String(pedido.total)).toBe('5000');
+    expect(pedido.estado).toBe('pendiente');
+  });
+
+  it('comercio puede editar campos permitidos de su pedido pero no total, estado ni cliente', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-propio-upd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'cli-1', comercioId: 'comercio-123', total: '5000',
+      estado: 'pendiente', direccionEntrega: 'Original',
+    });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({
+        direccionEntrega: 'Nueva dirección', notas: 'Nota editada',
+        total: '1', estado: 'entregado', clienteId: 'otro-cliente',
+      });
+
+    expect(res.status).toBe(200);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.direccionEntrega).toBe('Nueva dirección');
+    expect(pedido.notas).toBe('Nota editada');
+    expect(String(pedido.total)).toBe('5000');
+    expect(pedido.estado).toBe('pendiente');
+    expect(pedido.clienteId).toBe('cli-1');
+  });
+
+  it('rechaza actualizar si no hay campos permitidos', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-sin-campos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'cli-1', comercioId: 'comercio-123', total: '5000', estado: 'pendiente',
+    });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ total: '1', estado: 'entregado' });
+
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('Pedidos - cambios de estado', () => {
@@ -226,6 +336,60 @@ describe('Pedidos - cambios de estado', () => {
       .set('Authorization', `Bearer ${global.generateComercioToken()}`)
       .send({ estado: 'entregado' });
     expect(res.status).toBe(403);
+  });
+
+  it('comercio no puede cambiar el estado de un pedido de otro comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-estado-ajeno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'test-user-id', comercioId: 'otro-comercio', total: '5', estado: 'pendiente',
+    });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ estado: 'confirmado' });
+
+    expect(res.status).toBe(403);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('pendiente');
+  });
+
+  it('comercio sí puede cambiar el estado de su propio pedido', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-estado-propio-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'test-user-id', comercioId: 'comercio-123', total: '5', estado: 'pendiente',
+    });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ estado: 'confirmado' });
+
+    expect(res.status).toBe(200);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('confirmado');
+  });
+
+  it('admin sí puede cambiar el estado de un pedido de cualquier comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-estado-admin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'test-user-id', comercioId: 'otro-comercio', total: '5', estado: 'pendiente',
+    });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateAdminToken()}`)
+      .send({ estado: 'confirmado' });
+
+    expect(res.status).toBe(200);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('confirmado');
   });
 
   it('domiciliario sí puede marcar como entregado', async () => {

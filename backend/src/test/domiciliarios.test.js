@@ -29,7 +29,10 @@ describe('Domiciliarios - consultas admin', () => {
   it('admin lista solo usuarios con rol domiciliario', async () => {
     const app = buildApp();
     const repo = (await import('../repositories/index.js')).default;
-    await repo.create('Usuarios', { id: 'dom-1', nombre: 'Dom Uno', rol: 'domiciliario', activo: 'true' });
+    await repo.create('Usuarios', {
+      id: 'dom-1', nombre: 'Dom Uno', rol: 'domiciliario', activo: 'true',
+      refreshToken: 'refresh-secreto', resetToken: 'reset-secreto',
+    });
     await repo.create('Usuarios', { id: 'cli-1', nombre: 'Cliente', rol: 'cliente', activo: 'true' });
 
     const res = await request(app)
@@ -40,6 +43,8 @@ describe('Domiciliarios - consultas admin', () => {
     expect(ids).toContain('dom-1');
     expect(ids).not.toContain('cli-1');
     expect(res.body[0].password).toBeUndefined();
+    expect(res.body[0].refreshToken).toBeUndefined();
+    expect(res.body[0].resetToken).toBeUndefined();
   });
 
   it('GET /:id devuelve 404 si no es domiciliario', async () => {
@@ -105,8 +110,22 @@ describe('Domiciliarios - administración', () => {
 
     const res = await request(app)
       .put('/api/domiciliarios/dom-self/toggle-disponible')
-      .set('Authorization', `Bearer ${global.generateDomiciliarioToken()}`);
+      .set('Authorization', `Bearer ${global.generateTestToken({ rol: 'domiciliario', id: 'dom-self' })}`);
     expect(res.status).toBe(200);
     expect(res.body.disponible).toBe('false');
+  });
+
+  it('un domiciliario no puede alternar la disponibilidad de otro', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Usuarios', { id: 'dom-otro', rol: 'domiciliario', disponible: 'true' });
+
+    const res = await request(app)
+      .put('/api/domiciliarios/dom-otro/toggle-disponible')
+      .set('Authorization', `Bearer ${global.generateDomiciliarioToken()}`);
+    expect(res.status).toBe(403);
+
+    const actualizado = await repo.findById('Usuarios', 'dom-otro');
+    expect(actualizado.disponible).toBe('true');
   });
 });

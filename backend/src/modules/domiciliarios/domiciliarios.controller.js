@@ -4,12 +4,16 @@ const { generateId, formatDate } = require('../../utils/helpers');
 
 const SHEET = 'Usuarios';
 
+function usuarioSeguro(user) {
+  const { password, resetToken, refreshToken, ...safe } = user;
+  return safe;
+}
+
 exports.getAll = async (req, res, next) => {
   try {
     const users = await repository.findAll(SHEET);
     const domiciliarios = users.filter(u => u.rol === 'domiciliario' && u.activo !== 'false');
-    const safe = domiciliarios.map(({ password, resetToken, ...u }) => u);
-    res.json(safe);
+    res.json(domiciliarios.map(usuarioSeguro));
   } catch (error) {
     next(error);
   }
@@ -21,8 +25,7 @@ exports.getById = async (req, res, next) => {
     if (!user || user.rol !== 'domiciliario') {
       return res.status(404).json({ error: 'Domiciliario no encontrado' });
     }
-    const { password, resetToken, ...safe } = user;
-    res.json(safe);
+    res.json(usuarioSeguro(user));
   } catch (error) {
     next(error);
   }
@@ -106,6 +109,9 @@ exports.update = async (req, res, next) => {
 
 exports.toggleDisponible = async (req, res, next) => {
   try {
+    if (req.user.rol === 'domiciliario' && req.user.id !== req.params.id) {
+      return res.status(403).json({ error: 'Solo puedes cambiar tu propia disponibilidad' });
+    }
     const user = await repository.findById(SHEET, req.params.id);
     if (!user || user.rol !== 'domiciliario') {
       return res.status(404).json({ error: 'Domiciliario no encontrado' });

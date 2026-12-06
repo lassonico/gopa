@@ -20,6 +20,10 @@ async function validarCupon(repository, codigo, subtotal, clienteId) {
   if (cupon.limiteUsos && parseInt(cupon.usosActuales || 0) >= parseInt(cupon.limiteUsos)) return { descuento: 0, cupon: null };
   if (cupon.compraMinima && parseFloat(subtotal) < parseFloat(cupon.compraMinima)) return { descuento: 0, cupon: null };
   if (cupon.exclusivoUsuario && cupon.exclusivoUsuario !== clienteId) return { descuento: 0, cupon: null };
+  if (['true', '1', true, 1].includes(cupon.soloNuevos) && clienteId) {
+    const pedidosPrevios = await repository.findWhere('Pedidos', 'clienteId', clienteId);
+    if (pedidosPrevios.length > 0) return { descuento: 0, cupon: null };
+  }
   let descuento = 0;
   if (cupon.tipo === 'porcentaje') {
     descuento = (parseFloat(subtotal) * parseFloat(cupon.valor)) / 100;

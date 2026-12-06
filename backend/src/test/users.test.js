@@ -31,6 +31,7 @@ describe('Users - autenticación y roles', () => {
     const su = uniq();
     await repo.create('Usuarios', {
       id: `usr-${su}`, nombre: 'Juan', correo: `juan-${su}@test.com`, password: 'secret',
+      refreshToken: 'refresh-secreto', resetToken: 'reset-secreto',
     });
 
     const res = await request(buildApp())
@@ -39,6 +40,8 @@ describe('Users - autenticación y roles', () => {
     expect(res.status).toBe(200);
     expect(res.body.some(u => u.id === `usr-${su}`)).toBe(true);
     expect(res.body.every(u => u.password === undefined)).toBe(true);
+    expect(res.body.every(u => u.refreshToken === undefined)).toBe(true);
+    expect(res.body.every(u => u.resetToken === undefined)).toBe(true);
   });
 });
 
@@ -73,6 +76,7 @@ describe('Users - CRUD', () => {
     const su = uniq();
     await repo.create('Usuarios', {
       id: 'perfil-id', nombre: 'Perfil', correo: `perfil-${su}@test.com`, password: 'x',
+      refreshToken: 'refresh-secreto', resetToken: 'reset-secreto',
     });
 
     const res = await request(buildApp())
@@ -80,6 +84,9 @@ describe('Users - CRUD', () => {
       .set('Authorization', `Bearer ${global.generateTestToken({ id: 'perfil-id', rol: 'cliente' })}`);
     expect(res.status).toBe(200);
     expect(res.body.id).toBe('perfil-id');
+    expect(res.body.password).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(res.body.resetToken).toBeUndefined();
   });
 
   it('cliente NO ve el perfil de otro cliente (403)', async () => {
@@ -165,5 +172,45 @@ describe('Users - CRUD', () => {
       .delete('/api/users/otro-x/eliminar-cuenta')
       .set('Authorization', `Bearer ${global.generateTestToken({ id: 'yo', rol: 'cliente' })}`);
     expect(res.status).toBe(403);
+  });
+});
+
+describe('Users - verificación de teléfono', () => {
+  it('no verifica el teléfono con idToken inválido aunque envíe phoneNumber', async () => {
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `verif-${uniq()}`;
+    await repo.create('Usuarios', {
+      id, nombre: 'Verificar', correo: `verif-${id}@test.com`, password: 'x',
+      telefono: '3000000000', telefonoVerificado: 0,
+    });
+
+    const res = await request(buildApp())
+      .post(`/api/users/${id}/sms/verificar-firebase`)
+      .set('Authorization', `Bearer ${global.generateTestToken({ id, rol: 'cliente' })}`)
+      .send({ idToken: 'token-invalido', phoneNumber: '+573001112233' });
+
+    expect(res.status).not.toBe(200);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    const user = await repo.findById('Usuarios', id);
+    expect(String(user.telefonoVerificado)).not.toBe('1');
+    expect(user.telefono).toBe('3000000000');
+  });
+
+  it('rechaza verificación sin idToken', async () => {
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `verif-sin-${uniq()}`;
+    await repo.create('Usuarios', {
+      id, nombre: 'Verificar', correo: `verif-sin-${id}@test.com`, password: 'x',
+      telefono: '3000000000', telefonoVerificado: 0,
+    });
+
+    const res = await request(buildApp())
+      .post(`/api/users/${id}/sms/verificar-firebase`)
+      .set('Authorization', `Bearer ${global.generateTestToken({ id, rol: 'cliente' })}`)
+      .send({ phoneNumber: '+573001112233' });
+
+    expect(res.status).toBe(400);
+    const user = await repo.findById('Usuarios', id);
+    expect(String(user.telefonoVerificado)).not.toBe('1');
   });
 });

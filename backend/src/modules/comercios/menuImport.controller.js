@@ -12,6 +12,18 @@ cloudinary.config({
 
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const MAX_SIZE = 10 * 1024 * 1024;
+const MAX_PREVIEW_URLS = 5;
+
+function esUrlMenuTemporal(valor) {
+  try {
+    const url = new URL(String(valor));
+    return url.protocol === 'https:' &&
+      url.hostname === 'res.cloudinary.com' &&
+      url.pathname.includes('/menus/temp/');
+  } catch {
+    return false;
+  }
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -115,7 +127,7 @@ exports.confirmMenuImport = async (req, res, next) => {
     if (!comercio) {
       return res.status(404).json({ error: 'Comercio no encontrado' });
     }
-    if (comercio.usuarioId !== req.user.id && req.user.rol !== 'admin') {
+    if (req.user.rol === 'comercio' && req.user.comercioId !== comercioId) {
       return res.status(403).json({ error: 'No autorizado para este comercio' });
     }
 
@@ -127,7 +139,7 @@ exports.confirmMenuImport = async (req, res, next) => {
       const parsed = schemas.createProducto.safeParse({ 
         ...p, 
         comercioId,
-        disponible: p.disponible !== false 
+        disponible: p.disponible === false || p.disponible === 'false' ? 'false' : 'true'
       });
       
       if (!parsed.success) {
@@ -168,7 +180,15 @@ exports.getImportPreview = async (req, res, next) => {
     if (!tempUrls) {
       return res.status(400).json({ error: 'tempUrls requerido' });
     }
-    const urls = Array.isArray(tempUrls) ? tempUrls : [tempUrls];
+
+    const urls = [...new Set((Array.isArray(tempUrls) ? tempUrls : [tempUrls]).map(String))];
+    if (urls.length === 0 || urls.length > MAX_PREVIEW_URLS) {
+      return res.status(400).json({ error: `Debes enviar entre 1 y ${MAX_PREVIEW_URLS} URLs` });
+    }
+    if (urls.some(url => !esUrlMenuTemporal(url))) {
+      return res.status(400).json({ error: 'URL de menú no permitida' });
+    }
+
     const parsed = await parseMenuWithRetry(urls, 'images');
     res.json({ success: true, preview: normalizeProducts(parsed) });
   } catch (error) {

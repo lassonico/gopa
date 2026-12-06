@@ -44,4 +44,4 @@ const validateFileContent = (req, res, next) => {
   next();
 };
 
-module.exports = { upload, validateFileContent };
+module.exports = { upload, validateFileContent, validateMagicBytes };

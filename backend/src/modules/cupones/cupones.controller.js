@@ -33,7 +33,8 @@ exports.getById = async (req, res, next) => {
 
 exports.validar = async (req, res, next) => {
   try {
-    const { codigo, totalCarrito, usuarioId } = req.body;
+    const { codigo, totalCarrito } = req.body;
+    const usuarioId = req.user.id;
     const cupones = await repository.findAll(SHEET);
     const cupon = cupones.find(c => c.codigo === codigo && c.activo === 'true');
     if (!cupon) return res.status(404).json({ error: 'Cupón no encontrado' });
@@ -52,6 +53,12 @@ exports.validar = async (req, res, next) => {
     }
     if (cupon.exclusivoUsuario && cupon.exclusivoUsuario !== usuarioId) {
       return res.status(400).json({ error: 'Cupón exclusivo para otro usuario' });
+    }
+    if (['true', '1', true, 1].includes(cupon.soloNuevos)) {
+      const pedidosPrevios = await repository.findWhere('Pedidos', 'clienteId', usuarioId);
+      if (pedidosPrevios.length > 0) {
+        return res.status(400).json({ error: 'Cupón válido solo para nuevos clientes' });
+      }
     }
     let descuento = 0;
     if (cupon.tipo === 'porcentaje') {

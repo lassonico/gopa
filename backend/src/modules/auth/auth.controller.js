@@ -43,12 +43,12 @@ function getGoogleName(payload) {
 
 const generateTokens = (user) => {
   const accessToken = jwt.sign(
-    { id: user.id, email: user.email, rol: user.rol, nombre: user.nombre, comercioId: user.comercioId || '', telefonoVerificado: user.telefonoVerificado },
+    { id: user.id, email: user.email, rol: user.rol, nombre: user.nombre, comercioId: user.comercioId || '', telefonoVerificado: user.telefonoVerificado, typ: 'access' },
     config.jwt.secret,
     { expiresIn: '15m' }
   );
   const refreshToken = jwt.sign(
-    { id: user.id, type: 'refresh' },
+    { id: user.id, type: 'refresh', typ: 'refresh' },
     config.jwt.secret,
     { expiresIn: config.jwt.refreshExpiresIn || '7d' }
   );
@@ -361,6 +361,15 @@ exports.logout = async (req, res, next) => {
   }
 };
 
+function baseUrlRecuperacion(user) {
+  const base = user?.rol === 'comercio'
+    ? config.comercioUrl
+    : user?.rol === 'domiciliario'
+      ? config.domiciliarioUrl
+      : config.clientUrl;
+  return String(base).replace(/\/+$/, '');
+}
+
 exports.recoverPassword = async (req, res, next) => {
   try {
     const raw = req.validatedBody || req.body || {};
@@ -370,7 +379,7 @@ exports.recoverPassword = async (req, res, next) => {
       const resetToken = generateToken();
       const resetTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
       await repository.update(SHEET_USERS, user.id, { resetToken, resetTokenExpiresAt });
-      const resetLink = `${req.headers.origin || config.clientUrl}/reset-password?token=${resetToken}`;
+      const resetLink = `${baseUrlRecuperacion(user)}/reset-password?token=${encodeURIComponent(resetToken)}`;
       cola.encolar('reset-password', { email, resetLink });
     }
     res.json({ message: 'Si el email existe, recibirás instrucciones para recuperar tu contraseña' });

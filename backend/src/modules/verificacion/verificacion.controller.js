@@ -110,7 +110,7 @@ exports.confirmarSms = async (req, res, next) => {
     if (!phone) return res.status(400).json({ error: 'El token no contiene un teléfono verificado' });
     // Prueba de verificación: 2h para alcanzar a diligenciar el formulario
     const prueba = jwt.sign(
-      { phone, canal: 'sms', exp: Math.floor(Date.now() / 1000) + 2 * 3600 },
+      { phone, canal: 'sms', typ: 'sms_verification', exp: Math.floor(Date.now() / 1000) + 2 * 3600 },
       config.jwt.secret
     );
     res.json({ message: 'Teléfono verificado', phone, prueba });
@@ -135,6 +135,7 @@ function verificarPruebaSms(prueba, telefono) {
     if (!prueba) return false;
     const d = jwt.verify(prueba, config.jwt.secret);
     if (d.canal !== 'sms' || !d.phone) return false;
+    if (d.typ && d.typ !== 'sms_verification') return false;
     const norm = (v) => String(v || '').replace(/\D/g, '').replace(/^57/, '');
     return norm(d.phone) === norm(telefono) && norm(telefono) !== '';
   } catch {

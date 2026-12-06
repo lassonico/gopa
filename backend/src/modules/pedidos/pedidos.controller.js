@@ -37,33 +37,38 @@ async function notificarComercio(comercioId, titulo, mensaje, data = {}) {
 
 exports.getAll = async (req, res, next) => {
   try {
-    let pedidos;
-    const filters = {};
+    const rol = req.user?.rol;
+    if (!['cliente', 'comercio', 'domiciliario', 'admin'].includes(rol)) {
+      return res.status(403).json({ error: 'No tienes permisos para ver pedidos' });
+    }
 
-    if (req.user.rol === 'cliente') {
-      filters.clienteId = req.user.id;
-    } else if (req.user.rol === 'comercio') {
-      filters.comercioId = req.user.comercioId;
-    } else if (req.user.rol === 'domiciliario') {
+    const estados = Array.isArray(req.query.estado)
+      ? req.query.estado.flatMap(e => String(e).split(',')).map(e => e.trim()).filter(Boolean)
+      : typeof req.query.estado === 'string'
+        ? req.query.estado.split(',').map(e => e.trim()).filter(Boolean)
+        : [];
+
+    const filters = {};
+    if (rol === 'cliente') filters.clienteId = req.user.id;
+    else if (rol === 'comercio') filters.comercioId = req.user.comercioId;
+    if (estados.length === 1) filters.estado = estados[0];
+
+    let pedidos;
+    if (rol === 'domiciliario') {
       const asignados = await repository.findWhere(SHEET, 'domiciliarioId', req.user.id);
       const libres = await repository.findWhereIn(SHEET, 'estado', ['recogido', 'en camino']);
       pedidos = [
         ...libres.filter(p => !p.domiciliarioId),
         ...asignados
       ];
-    }
-
-    if (req.query.estado) {
-      const estados = req.query.estado.split(',');
-      if (estados.length === 1) {
-        filters.estado = estados[0];
-      } else if (!pedidos) {
-        pedidos = await repository.findWhereIn(SHEET, 'estado', estados);
+      if (estados.length > 0) {
+        pedidos = pedidos.filter(p => estados.includes(p.estado));
       }
-    }
-
-    if (!pedidos) {
+    } else {
       pedidos = await repository.findWithFilters(SHEET, filters);
+      if (estados.length > 1) {
+        pedidos = pedidos.filter(p => estados.includes(p.estado));
+      }
     }
 
     pedidos.sort((a, b) => new Date(b.fechaCreacion || 0) - new Date(a.fechaCreacion || 0));
@@ -152,6 +157,13 @@ exports.create = async (req, res, next) => {
       lng: esCoordenada(lng) ? String(lng) : ''
     };
     await repository.create(SHEET, nuevo);
+    if (calc.cupon) {
+      const cuponDb = await repository.findById('Cupones', calc.cupon.id);
+      if (cuponDb) {
+        const usos = parseInt(cuponDb.usosActuales || 0, 10) || 0;
+        await repository.update('Cupones', cuponDb.id, { usosActuales: String(usos + 1) });
+      }
+    }
     res.status(201).json(nuevo);
 
     if (programadoPara) {
@@ -180,6 +192,9 @@ exports.cambiarEstado = async (req, res, next) => {
 
     if (req.user.rol === 'comercio' && !['confirmado', 'en preparación', 'recogido'].includes(estado)) {
       return res.status(403).json({ error: 'El comercio solo puede cambiar a: confirmado, en preparación, recogido' });
+    }
+    if (req.user.rol === 'comercio' && pedido.comercioId !== req.user.comercioId) {
+      return res.status(403).json({ error: 'No tienes permisos para modificar este pedido' });
     }
     if (req.user.rol === 'domiciliario' && !['en camino', 'entregado'].includes(estado)) {
       return res.status(403).json({ error: 'El domiciliario solo puede cambiar a: en camino, entregado' });
@@ -279,9 +294,29 @@ exports.asignarDomiciliario = async (req, res, next) => {
   }
 };
 
+const CAMPOS_EDITABLES = ['direccionEntrega', 'notas', 'lat', 'lng'];
+
 exports.update = async (req, res, next) => {
   try {
-    await repository.update(SHEET, req.params.id, req.body);
+    const pedido = await repository.findById(SHEET, req.params.id);
+    if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
+
+    if (req.user.rol !== 'admin' && (req.user.rol !== 'comercio' || pedido.comercioId !== req.user.comercioId)) {
+      return res.status(403).json({ error: 'No tienes permisos para modificar este pedido' });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const updates = {};
+    for (const campo of CAMPOS_EDITABLES) {
+      if (body[campo] !== undefined) updates[campo] = body[campo];
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No hay campos editables para actualizar' });
+    }
+    if (updates.lat !== undefined) updates.lat = String(updates.lat);
+    if (updates.lng !== undefined) updates.lng = String(updates.lng);
+
+    await repository.update(SHEET, req.params.id, updates);
     res.json({ message: 'Pedido actualizado' });
   } catch (error) {
     next(error);

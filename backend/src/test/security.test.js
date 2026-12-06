@@ -1,13 +1,23 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
+import { createRequire } from 'node:module';
 
+const nodeRequire = createRequire(import.meta.url);
 const { upload, validateFileContent } = await import('../middleware/upload.middleware.js');
 const { authenticate, authorize } = await import('../middleware/auth.middleware.js');
-const config = (await import('../config/index.js')).default;
+const verifyTurnstile = (await import('../middleware/turnstile.middleware.js')).default;
+const config = nodeRequire('../config/index.js');
+
+function buildTurnstileApp(action = 'register') {
+  const app = express();
+  app.use(express.json());
+  app.post('/test', verifyTurnstile(action), (req, res) => res.json({ ok: true }));
+  return app;
+}
 
 describe('Security - Helmet Headers', () => {
   let app;
@@ -151,6 +161,45 @@ describe('Security - JWT Authentication', () => {
     expect(res.status).toBe(200);
     expect(res.body.user.id).toBe('test-user-id');
     expect(res.body.user.rol).toBe('cliente');
+  });
+
+  it('should reject refresh token used as access token', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    const token = jwt.sign(
+      { id: 'test-user-id', type: 'refresh', typ: 'refresh' },
+      config.jwt.secret,
+      { expiresIn: '1h' }
+    );
+    const res = await request(app)
+      .get('/protected')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(401);
+  });
+
+  it('should reject sms verification token used as access token', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    const token = jwt.sign(
+      { phone: '+573001234567', canal: 'sms', typ: 'sms_verification' },
+      config.jwt.secret,
+      { expiresIn: '1h' }
+    );
+    const res = await request(app)
+      .get('/protected')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(401);
+  });
+
+  it('should reject legacy sms token without typ used as access token', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    const token = jwt.sign(
+      { phone: '+573001234567', canal: 'sms' },
+      config.jwt.secret,
+      { expiresIn: '1h' }
+    );
+    const res = await request(app)
+      .get('/protected')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(401);
   });
 });
 
@@ -339,5 +388,73 @@ describe('Security - Password Reset Token', () => {
       tokens.add(generateToken());
     }
     expect(tokens.size).toBe(100);
+  });
+});
+
+describe('Security - Turnstile no confía en Origin', () => {
+  const original = {
+    nodeEnv: config.nodeEnv,
+    secretKey: config.turnstile.secretKey,
+    hostnames: Array.from(config.turnstile.allowedHostnames),
+    fetch: global.fetch,
+  };
+
+  afterEach(() => {
+    config.nodeEnv = original.nodeEnv;
+    config.turnstile.secretKey = original.secretKey;
+    config.turnstile.allowedHostnames = new Set(original.hostnames);
+    global.fetch = original.fetch;
+  });
+
+  it('en producción no omite Turnstile aunque el Origin sea localhost', async () => {
+    config.nodeEnv = 'production';
+    config.turnstile.secretKey = 'test-secret';
+
+    const res = await request(buildTurnstileApp())
+      .post('/test')
+      .set('Origin', 'http://localhost:5173')
+      .send({});
+
+    expect(res.status).toBe(403);
+  });
+
+  it('en producción falla cerrado si falta el secret', async () => {
+    config.nodeEnv = 'production';
+    config.turnstile.secretKey = '';
+
+    const res = await request(buildTurnstileApp())
+      .post('/test')
+      .send({});
+
+    expect(res.status).toBe(503);
+  });
+
+  it('mantiene el bypass local solo fuera de producción', async () => {
+    config.nodeEnv = 'test';
+    config.turnstile.secretKey = 'test-secret';
+
+    const res = await request(buildTurnstileApp())
+      .post('/test')
+      .set('Origin', 'http://localhost:5173')
+      .send({});
+
+    expect(res.status).toBe(200);
+  });
+
+  it('valida el hostname devuelto por Cloudflare, no el Origin', async () => {
+    config.nodeEnv = 'production';
+    config.turnstile.secretKey = 'test-secret';
+    config.turnstile.allowedHostnames.add('app.domipalermo.com');
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ success: true, action: 'register', hostname: 'app.domipalermo.com' }),
+    }));
+
+    const res = await request(buildTurnstileApp())
+      .post('/test')
+      .set('Origin', 'https://evil.example')
+      .send({ turnstileToken: 'token-valido' });
+
+    expect(res.status).toBe(200);
   });
 });

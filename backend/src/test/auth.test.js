@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import { createRequire } from 'node:module';
 
+const nodeRequire = createRequire(import.meta.url);
 const authRouter = (await import('../modules/auth/auth.routes.js')).default;
 
 global.fetch = vi.fn(async () => {
@@ -251,6 +253,43 @@ describe('Auth - recuperación de contraseña', () => {
       newPassword: 'NuevaClaveSegura1!',
     });
     expect(res.status).toBe(400);
+  });
+
+  it('usa la URL configurada según el rol e ignora el Origin', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const config = (await import('../config/index.js')).default;
+    const { cola } = nodeRequire('../services/cola.service.js');
+    const spy = vi.spyOn(cola, 'encolar').mockImplementation(() => true);
+
+    try {
+      const casos = [
+        { email: 'reset-cliente@test.com', rol: 'cliente', base: config.clientUrl },
+        { email: 'reset-comercio@test.com', rol: 'comercio', base: config.comercioUrl },
+        { email: 'reset-domiciliario@test.com', rol: 'domiciliario', base: config.domiciliarioUrl },
+      ];
+
+      for (const caso of casos) {
+        await seedUser(repo, { email: caso.email, rol: caso.rol });
+        const res = await request(app)
+          .post('/api/auth/recover-password')
+          .set('Origin', 'https://evil.example')
+          .send({ email: caso.email });
+        expect(res.status).toBe(200);
+      }
+
+      const links = spy.mock.calls
+        .filter(([tipo]) => tipo === 'reset-password')
+        .map(([, payload]) => payload.resetLink);
+
+      expect(links).toHaveLength(casos.length);
+      links.forEach((link, i) => {
+        expect(link.startsWith(`${casos[i].base}/reset-password?token=`)).toBe(true);
+        expect(link).not.toContain('evil.example');
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

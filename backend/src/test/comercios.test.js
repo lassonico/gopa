@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import express from 'express';
+import cookieParser from 'cookie-parser';
 
 const comerciosRouter = (await import('../modules/comercios/comercios.routes.js')).default;
 
 function buildApp() {
   const app = express();
   app.use(express.json());
+  app.use(cookieParser());
   app.use('/api/comercios', comerciosRouter);
   return app;
 }
@@ -40,6 +42,50 @@ describe('Comercios - consultas públicas', () => {
     const inactivo = res.body.find(c => c.id === 'c-inactivo');
     expect(abierto.abierto).toBe('true');
     expect(inactivo.abierto).toBe('false');
+  });
+
+  it('GET / no expone datos privados del comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-datos-privados', nombreNegocio: 'Privado', nombrePropietario: 'Dueño Real',
+      telefono: '3001234567', email: 'dueno@example.com', direccion: 'Calle 1',
+      activo: 'true', estado: 'aprobado', horarios: 'Lun-Dom 0 - 24',
+      allowedIps: '["192.168.1.1"]', comision: '12',
+    });
+
+    const res = await request(app).get('/api/comercios');
+    expect(res.status).toBe(200);
+    const comercio = res.body.find(c => c.id === 'c-datos-privados');
+    expect(comercio).toBeTruthy();
+    expect(comercio.nombreNegocio).toBe('Privado');
+    expect(comercio.direccion).toBe('Calle 1');
+    expect(comercio.email).toBeUndefined();
+    expect(comercio.telefono).toBeUndefined();
+    expect(comercio.nombrePropietario).toBeUndefined();
+    expect(comercio.allowedIps).toBeUndefined();
+    expect(comercio.comision).toBeUndefined();
+  });
+
+  it('GET /:id no expone datos privados del comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-detalle-privado', nombreNegocio: 'Detalle', nombrePropietario: 'Dueño',
+      telefono: '3007654321', email: 'detalle@example.com', direccion: 'Calle 2',
+      activo: 'true', estado: 'aprobado', horarios: 'Lun-Dom 0 - 24',
+      allowedIps: '["10.0.0.1"]', comision: '8',
+    });
+
+    const res = await request(app).get('/api/comercios/c-detalle-privado');
+    expect(res.status).toBe(200);
+    expect(res.body.nombreNegocio).toBe('Detalle');
+    expect(res.body.direccion).toBe('Calle 2');
+    expect(res.body.email).toBeUndefined();
+    expect(res.body.telefono).toBeUndefined();
+    expect(res.body.nombrePropietario).toBeUndefined();
+    expect(res.body.allowedIps).toBeUndefined();
+    expect(res.body.comision).toBeUndefined();
   });
 
   it('GET /:id devuelve 404 si no existe', async () => {
@@ -158,5 +204,92 @@ describe('Comercios - toggle activo', () => {
       .set('Authorization', `Bearer ${global.generateAdminToken()}`);
     expect(on.status).toBe(200);
     expect(on.body.activo).toBe('true');
+  });
+});
+
+describe('Comercios - ownership de mutaciones', () => {
+  it('impide a un comercio togglear otro comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-toggle-ajeno', nombreNegocio: 'Ajeno', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado',
+    });
+
+    const token = global.generateTestToken({ rol: 'comercio', comercioId: 'c-propio-toggle' });
+    const res = await request(app)
+      .put('/api/comercios/c-toggle-ajeno/toggle-activo')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(403);
+    const actualizado = await repo.findById('Comercios', 'c-toggle-ajeno');
+    expect(actualizado.activo).toBe('true');
+  });
+
+  it('permite a un comercio togglear su propio comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-toggle-propio', nombreNegocio: 'Propio', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado',
+    });
+
+    const token = global.generateTestToken({ rol: 'comercio', comercioId: 'c-toggle-propio' });
+    const res = await request(app)
+      .put('/api/comercios/c-toggle-propio/toggle-activo')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.activo).toBe('false');
+  });
+
+  it('impide a un comercio eliminar el logo de otro', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-logo-ajeno', nombreNegocio: 'Ajeno', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado', logo: 'https://example.com/logo.png',
+    });
+
+    const token = global.generateTestToken({ rol: 'comercio', comercioId: 'c-logo-propio' });
+    const csrf = 'dGVzdC1jc3Jm';
+    const res = await request(app)
+      .delete('/api/comercios/c-logo-ajeno/logo')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Cookie', `csrf_token=${csrf}`)
+      .set('x-csrf-token', csrf);
+
+    expect(res.status).toBe(403);
+    const actualizado = await repo.findById('Comercios', 'c-logo-ajeno');
+    expect(actualizado.logo).toBe('https://example.com/logo.png');
+  });
+
+  it('impide testear la whitelist de otro comercio y parsea la propia', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-ip-ajeno', nombreNegocio: 'Ajeno', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado', allowedIps: '[]',
+    });
+    await repo.create('Comercios', {
+      id: 'c-ip-propio', nombreNegocio: 'Propio', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado',
+      allowedIps: JSON.stringify(['192.168.1.0/24']),
+    });
+
+    const token = global.generateTestToken({ rol: 'comercio', comercioId: 'c-ip-propio' });
+    const cross = await request(app)
+      .post('/api/comercios/c-ip-ajeno/ip-whitelist/test')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ip: '192.168.1.10' });
+    expect(cross.status).toBe(403);
+
+    const propio = await request(app)
+      .post('/api/comercios/c-ip-propio/ip-whitelist/test')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ip: '192.168.1.10' });
+    expect(propio.status).toBe(200);
+    expect(propio.body.allowedIps).toEqual(['192.168.1.0/24']);
+    expect(propio.body.isAllowed).toBe(true);
   });
 });

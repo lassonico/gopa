@@ -44,12 +44,12 @@ exports.update = async (req, res, next) => {
 exports.create = async (req, res, next) => {
   try {
     const {
-      comercioId, pedidoId, domiciliarioId, calificacionGeneral, calidadProductos,
+      pedidoId, calificacionGeneral, calidadProductos,
       tiempoPreparacion, tiempoEntrega, atencionComercio,
       atencionDomiciliario, comentario
     } = req.body;
-    if (!comercioId || !pedidoId || !calificacionGeneral) {
-      return res.status(400).json({ error: 'comercioId, pedidoId y calificacionGeneral requeridos' });
+    if (!pedidoId || !calificacionGeneral) {
+      return res.status(400).json({ error: 'pedidoId y calificacionGeneral requeridos' });
     }
     const enRango = (v, min, max) => {
       if (v === '' || v === undefined || v === null) return true;
@@ -65,23 +65,31 @@ exports.create = async (req, res, next) => {
       }
     }
     // Solo el dueño del pedido, cuando está entregado, y una sola vez
+    if (req.user.rol !== 'cliente') {
+      return res.status(403).json({ error: 'Solo los clientes pueden calificar pedidos' });
+    }
     const pedido = await repository.findById('Pedidos', pedidoId);
     if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
-    if (req.user.rol === 'cliente' && pedido.clienteId !== req.user.id) {
+    if (pedido.clienteId !== req.user.id) {
       return res.status(403).json({ error: 'Solo puedes calificar tus propios pedidos' });
     }
     if (pedido.estado !== 'entregado') {
       return res.status(400).json({ error: 'Solo puedes calificar pedidos entregados' });
     }
+    if (!pedido.comercioId) {
+      return res.status(400).json({ error: 'El pedido no tiene un comercio asociado' });
+    }
     const previas = await repository.findWhere(SHEET, 'pedidoId', pedidoId);
     if (previas.some(c => c.clienteId === req.user.id)) {
       return res.status(409).json({ error: 'Ya calificaste este pedido' });
     }
+    const comercioId = pedido.comercioId;
+    const domiciliarioId = pedido.domiciliarioId || '';
     const nueva = {
       id: generateId(),
       comercioId,
       pedidoId,
-      domiciliarioId: domiciliarioId || '',
+      domiciliarioId,
       clienteId: req.user.id,
       clienteNombre: req.user.nombre,
       calificacionGeneral,

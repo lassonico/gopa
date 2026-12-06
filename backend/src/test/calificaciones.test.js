@@ -120,4 +120,54 @@ describe('Calificaciones - creación', () => {
       .send({ comercioId: comId, pedidoId: 'pd-ajeno', calificacionGeneral: '5' });
     expect(res.status).toBe(403);
   });
+
+  it('rechaza 403 si un rol distinto de cliente intenta calificar', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const comId = `com-rol-${Date.now()}`;
+    await repo.create('Comercios', { id: comId, nombreNegocio: 'Rol', activo: 'true', estado: 'aprobado' });
+    await repo.create('Pedidos', { id: 'pd-rol', comercioId: comId, clienteId: 'test-user-id', estado: 'entregado' });
+    const res = await request(app).post('/api/calificaciones/')
+      .set('Authorization', `Bearer ${global.generateTestToken({ rol: 'comercio', comercioId: comId })}`)
+      .send({ pedidoId: 'pd-rol', calificacionGeneral: '5' });
+    expect(res.status).toBe(403);
+  });
+
+  it('ignora comercioId y domiciliarioId del body y los toma del pedido', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const sufijo = Date.now();
+    const comReal = `com-real-${sufijo}`;
+    const comFalso = `com-falso-${sufijo}`;
+    const domReal = `dom-real-${sufijo}`;
+    const domFalso = `dom-falso-${sufijo}`;
+    await repo.create('Comercios', { id: comReal, nombreNegocio: 'Real', activo: 'true', estado: 'aprobado' });
+    await repo.create('Comercios', { id: comFalso, nombreNegocio: 'Falso', activo: 'true', estado: 'aprobado' });
+    await repo.create('Usuarios', { id: domReal, rol: 'domiciliario', nombre: 'Domiciliario Real' });
+    await repo.create('Pedidos', {
+      id: `pd-derivado-${sufijo}`, comercioId: comReal, domiciliarioId: domReal,
+      clienteId: 'test-user-id', estado: 'entregado',
+    });
+
+    const res = await request(app).post('/api/calificaciones/')
+      .set('Authorization', `Bearer ${global.generateTestToken({ rol: 'cliente', nombre: 'Cliente' })}`)
+      .send({
+        comercioId: comFalso,
+        domiciliarioId: domFalso,
+        pedidoId: `pd-derivado-${sufijo}`,
+        calificacionGeneral: '5',
+        atencionDomiciliario: '5',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.comercioId).toBe(comReal);
+    expect(res.body.domiciliarioId).toBe(domReal);
+
+    const comercioFalso = await repo.findById('Comercios', comFalso);
+    const comercioReal = await repo.findById('Comercios', comReal);
+    const domiciliarioReal = await repo.findById('Usuarios', domReal);
+    expect(comercioFalso.calificacionPromedio).toBeUndefined();
+    expect(comercioReal.totalCalificaciones).toBe('1');
+    expect(domiciliarioReal.totalCalificaciones).toBe('1');
+  });
 });

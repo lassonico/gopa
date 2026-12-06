@@ -46,11 +46,26 @@ exports.create = async (req, res, next) => {
 exports.getAll = async (req, res, next) => {
   try {
     const mandados = await repository.findAll(SHEET);
-    const filtrados = req.query.estado
-      ? mandados.filter(m => m.estado === req.query.estado)
-      : mandados;
-    filtrados.sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
-    res.json(filtrados);
+    const esAdmin = req.user.rol === 'admin';
+
+    let filtrados = esAdmin
+      ? mandados
+      : mandados.filter(m => m.estado === 'solicitado' || m.domiciliarioId === req.user.id);
+
+    if (req.query.estado) {
+      filtrados = filtrados.filter(m => m.estado === req.query.estado);
+    }
+
+    const visibles = esAdmin
+      ? filtrados
+      : filtrados.map(m => {
+          if (m.estado !== 'solicitado') return m;
+          const { clienteTelefono, ...sinTelefono } = m;
+          return sinTelefono;
+        });
+
+    visibles.sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+    res.json(visibles);
   } catch (error) {
     next(error);
   }
