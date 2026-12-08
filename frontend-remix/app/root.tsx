@@ -1,0 +1,96 @@
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useRouteError } from '@remix-run/react';
+import styles from './styles/global.css?url';
+import { AuthProvider } from './contexts/AuthContext';
+import { DataProvider } from './contexts/DataContext';
+import { CartProvider } from './context/CartContext';
+import { ToastProvider } from './components/Toast';
+import SiteNav from './components/SiteNav';
+import NotFound from './components/NotFound';
+import PushListener from './components/PushListener';
+import FcmTokenSync from './components/FcmTokenSync';
+import NotifPermissionModal from './components/NotifPermissionModal';
+import BannerCookies from './components/BannerCookies';
+
+export const links = () => [
+  { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+  { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
+  { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap' },
+  { rel: 'stylesheet', href: styles },
+  { rel: 'icon', href: '/logoGoPa.png' },
+  { rel: 'apple-touch-icon', href: '/logoGoPa.png' },
+  { rel: 'manifest', href: '/manifest.webmanifest' },
+];
+
+export const meta = () => [
+  { property: 'og:site_name', content: 'GoPalermo' },
+  { name: 'theme-color', content: '#fee7b3' },
+  { name: 'twitter:card', content: 'summary_large_image' },
+  { name: 'mobile-web-app-capable', content: 'yes' },
+  { name: 'apple-mobile-web-app-capable', content: 'yes' },
+  { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+  { name: 'apple-mobile-web-app-title', content: 'GoPalermo' },
+];
+
+export default function App() {
+  return (
+    <html lang="es">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <Meta />
+        <Links />
+      </head>
+      <body>
+        <AuthProvider>
+          <DataProvider>
+            <CartProvider>
+              <ToastProvider>
+                <Outlet />
+                <SiteNav />
+                <PushListener />
+                <FcmTokenSync />
+                <NotifPermissionModal />
+                <BannerCookies />
+              </ToastProvider>
+            </CartProvider>
+          </DataProvider>
+        </AuthProvider>
+        <ScrollRestoration />
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+function Document({ children }) {
+  return (
+    <html lang="es">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <link rel="stylesheet" href={styles} />
+        <title>GoPalermo</title>
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}
+
+export function ErrorBoundary() {
+  const error = useRouteError();
+  if (isRouteErrorResponse(error) && error.status === 404) {
+    return (
+      <Document>
+        <NotFound />
+      </Document>
+    );
+  }
+  return (
+    <Document>
+      <div style={{ padding: 48, textAlign: 'center', fontFamily: 'Poppins, sans-serif' }}>
+        <h1 style={{ color: '#5E244E' }}>Algo salió mal</h1>
+        <p style={{ color: '#6b7280' }}>Vuelve a intentarlo en unos segundos.</p>
+      </div>
+    </Document>
+  );
+}

@@ -49,6 +49,13 @@ fi
 # Prefijo fijo: siempre el compose de producción, nunca el de desarrollo.
 DC=(docker compose -f "$COMPOSE_FILE")
 
+# El build de Remix (frontend-remix) necesita las variables VITE_* en su .env.
+# Si ya existe frontend/.env (usado por la SPA anterior), lo reutilizamos.
+if [ "$BUILD" -eq 1 ] && [ -f frontend/.env ] && [ ! -f frontend-remix/.env ]; then
+  echo "==> Copiando frontend/.env a frontend-remix/.env"
+  cp frontend/.env frontend-remix/.env
+fi
+
 echo "==> Desplegando con $COMPOSE_FILE: ${SERVICES[*]}"
 
 if [ "$BUILD" -eq 1 ]; then
@@ -86,6 +93,22 @@ if [ "$db_host" != "mysql" ]; then
   exit 1
 fi
 echo "    DB_HOST=mysql OK"
+
+echo "==> Esperando a que el frontend (Remix SSR) responda"
+frontend_ok=0
+for _ in $(seq 1 30); do
+  if docker exec app-frontend-1 wget -qO- http://127.0.0.1:3000/robots.txt 2>/dev/null | grep -q 'Sitemap:'; then
+    frontend_ok=1
+    break
+  fi
+  sleep 2
+done
+
+if [ "$frontend_ok" -ne 1 ]; then
+  echo "ERROR: el frontend Remix no respondió /robots.txt. Revisa: docker logs app-frontend-1" >&2
+  exit 1
+fi
+echo "    frontend OK"
 
 echo "==> Despliegue completado"
 docker ps --filter "name=app-" --format "    {{.Names}}\t{{.Status}}"

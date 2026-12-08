@@ -85,7 +85,7 @@ services:
       - "5175:80"
       - "5176:80"
     volumes:
-      - ./nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx.prod.remix.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - backend
       - frontend
@@ -98,8 +98,13 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ./frontend-remix
       dockerfile: Dockerfile
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - API_URL=http://backend:3001
+      - SITE_URL=https://app.domipalermo.com
     restart: always
     networks:
       - domicilios-network
