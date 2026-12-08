@@ -95,6 +95,30 @@ export default function Home() {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [carouselPausado, setCarouselPausado] = useState(false);
   const carouselRef = useRef(null);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const headerScrolledRef = useRef(false);
+
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      if (!headerScrolledRef.current && y > 56) {
+        headerScrolledRef.current = true;
+        setHeaderScrolled(true);
+      } else if (headerScrolledRef.current && y < 8) {
+        headerScrolledRef.current = false;
+        setHeaderScrolled(false);
+      }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   const banners = promos.filter(p => p.tipo === 'banner' && p.activo === 'true');
 
@@ -279,14 +303,12 @@ export default function Home() {
 
   if (loading || !loaded) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: '#f8f9fa' }}><Loader /></div>;
 
-  const avatarUrl = user?.avatar || (user?.id ? localStorage.getItem(`avatar_${user.id}`) : null);
-
   return (
     <div className="app-page" style={{ fontFamily: "'Poppins', sans-serif", background: '#f8f9fa' }}>
-      <header className="app-header home-header">
+      <header className={`app-header home-header${headerScrolled ? ' home-header--compact' : ''}`}>
         <div className="home-header-grid">
-          <div className="home-header-address" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ background: '#aa1c41', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}>
+          <div className="home-header-address home-address-row">
+            <div className="home-address-pin">
               <svg aria-hidden="true" style={{ color: '#ffe8b4', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
             </div>
             <div>
@@ -297,14 +319,6 @@ export default function Home() {
             </div>
             <svg className="home-address-chevron" aria-hidden="true" style={{ fontSize: 10 }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M6 9l6 6 6-6"/></svg>
           </div>
-
-          <Link to="/perfil" aria-label="Mi perfil" className="home-header-avatar" style={{ position: 'relative', textDecoration: 'none' }}>
-            <img
-              src={avatarUrl || `https://ui-avatars.com/api/?name=${user?.nombre || 'Usuario'}&background=ffe8b4&color=5e244e`}
-              alt="Mi perfil" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', border: '2px solid #e68457', cursor: 'pointer' }}
-            />
-            <div className="home-avatar-status" style={{ position: 'absolute', top: 0, right: 0, width: 12, height: 12, background: '#10B981', borderRadius: '50%' }} />
-          </Link>
 
           <div className="home-header-search" style={{ position: 'relative' }}>
             <input
@@ -399,7 +413,7 @@ export default function Home() {
           </section>
         )}
 
-        <section>
+        <section className="home-categories">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
             <h3 style={{ fontSize: 18, fontWeight: 700, color: '#5e244e' }}>Categorías</h3>
             <Link to="/comercios" style={{ fontSize: 13, fontWeight: 500, color: '#e68457', textDecoration: 'none' }}>Ver todas</Link>
@@ -407,7 +421,7 @@ export default function Home() {
             <div style={{ display: 'flex', gap: 16, overflowX: 'auto', paddingBottom: 8 }} className="hide-scrollbar">
               <Link to="/comercios" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', textDecoration: 'none' }}>
                 <div style={{
-                  width: 70, height: 70, borderRadius: 16, background: '#e58357',
+                  width: 70, height: 70, borderRadius: 16, background: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
                 }}>
@@ -419,7 +433,7 @@ export default function Home() {
               </Link>
               <Link to="/tiendas" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', textDecoration: 'none' }}>
                 <div style={{
-                  width: 70, height: 70, borderRadius: 16, background: '#5e244e',
+                  width: 70, height: 70, borderRadius: 16, background: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
                   border: '1px solid transparent', transition: 'all 0.2s',
@@ -432,7 +446,7 @@ export default function Home() {
               </Link>
               <Link to="/comercios-neiva" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', textDecoration: 'none' }}>
                 <div style={{
-                  width: 70, height: 70, borderRadius: 16, background: '#ffe8b4',
+                  width: 70, height: 70, borderRadius: 16, background: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
                   border: '1px solid transparent', transition: 'all 0.2s',
@@ -445,7 +459,7 @@ export default function Home() {
               </Link>
               <Link to="/dominicales" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', textDecoration: 'none' }}>
                 <div style={{
-                  width: 70, height: 70, borderRadius: 16, background: '#961e44',
+                  width: 70, height: 70, borderRadius: 16, background: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
                 }}>
@@ -457,7 +471,7 @@ export default function Home() {
               </Link>
               <Link to="/servicios" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', textDecoration: 'none' }}>
                 <div style={{
-                  width: 70, height: 70, borderRadius: 16, background: '#e68457',
+                  width: 70, height: 70, borderRadius: 16, background: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
                   border: '1px solid transparent', transition: 'all 0.2s',
@@ -472,7 +486,7 @@ export default function Home() {
                 onClick={() => setMandadoModal(true)}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                 <div style={{
-                  width: 70, height: 70, borderRadius: 16, background: '#6c234b',
+                  width: 70, height: 70, borderRadius: 16, background: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
                   border: '1px solid transparent', transition: 'all 0.2s',

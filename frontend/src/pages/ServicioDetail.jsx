@@ -29,8 +29,8 @@ export default function ServicioDetail() {
 
   return (
     <div className="container" style={{ paddingBottom: 80 }}>
-      <div style={{ background: 'var(--primary)', color: 'var(--white)', padding: 16, margin: '-16px -16px 16px' }}>
-        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--white)', fontSize: 16, marginBottom: 8 }}>
+      <div style={{ background: 'linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%)', color: 'var(--header-text)', padding: 16, margin: '-16px -16px 16px' }}>
+        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--header-text)', fontSize: 16, marginBottom: 8 }}>
           ← Volver
         </button>
         {servicio.imagen && (
@@ -39,7 +39,7 @@ export default function ServicioDetail() {
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           {servicio.logo && (
             <img src={servicio.logo} alt={servicio.nombre}
-              style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', background: 'rgba(255,255,255,0.2)', flexShrink: 0 }} />
+              style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', background: 'var(--gray-100)', flexShrink: 0 }} />
           )}
           <div>
             <h1 style={{ fontSize: 22, margin: 0 }}>{servicio.servicio}</h1>

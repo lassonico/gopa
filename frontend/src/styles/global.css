@@ -16,6 +16,7 @@
   --gray-600: #6b7280;
   --gray-800: #374151;
   --gray-900: #111827;
+  --header-text: #4b5563;
   --danger: #EF4444;
   --success: #10B981;
   --shadow: 0 2px 8px rgba(0,0,0,0.1);
@@ -220,8 +221,8 @@ input, textarea, select {
   align-items: center;
   justify-content: space-between;
   padding: 16px;
-  background: var(--palermo-dark);
-  color: var(--white);
+  background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
+  color: var(--header-text);
   position: sticky;
   top: 0;
   z-index: 50;
@@ -356,15 +357,14 @@ input, textarea, select {
 }
 
 .app-header {
-  background: linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%);
-  color: #fff;
+  background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
+  color: var(--header-text);
   padding: 16px 16px 20px;
   position: sticky;
   top: 0;
   z-index: 50;
   border-bottom-left-radius: 24px;
   border-bottom-right-radius: 24px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.32);
   overflow: hidden;
 }
 
@@ -833,12 +833,61 @@ a img, button img, [role="link"] img, [role="tab"] img {
   pointer-events: none;
 }
 /* --- Home responsive --- */
+.home-header {
+  background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
+  box-shadow: none;
+  overflow-anchor: none;
+  transition: padding 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../assets/bgheader.webp') center bottom/cover no-repeat;
+  opacity: 1;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+  z-index: 0;
+  will-change: opacity;
+}
+
+.home-header > * {
+  position: relative;
+  z-index: 1;
+}
+
+.home-header--compact::before {
+  opacity: 0;
+}
+
+@media (max-width: 1023px) {
+  .home-header {
+    padding-bottom: 120px;
+  }
+
+  .home-header--compact {
+    padding-bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-header,
+  .home-header::before {
+    transition: none;
+  }
+}
+
+.home-categories {
+  order: -1;
+}
+
 .home-header-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    "address avatar"
-    "search search";
+    "address"
+    "search";
   align-items: center;
   gap: 12px;
 }
@@ -846,6 +895,25 @@ a img, button img, [role="link"] img, [role="tab"] img {
 .home-header-address {
   grid-area: address;
   min-width: 0;
+}
+
+.home-address-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-address-pin {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #aa1c41;
+  overflow: hidden;
+  transition: opacity 0.3s ease, width 0.35s ease, height 0.35s ease, margin 0.35s ease;
 }
 
 .home-header-avatar {
@@ -858,11 +926,26 @@ a img, button img, [role="link"] img, [role="tab"] img {
 }
 
 .home-address-label {
-  color: #ffe8b4;
+  color: var(--header-text);
+  overflow: hidden;
+  max-height: 24px;
+  transition: opacity 0.3s ease, max-height 0.35s ease;
+}
+
+.home-header--compact .home-address-label {
+  opacity: 0;
+  max-height: 0;
+}
+
+.home-header--compact .home-address-pin {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin-right: -8px;
 }
 
 .home-address-value {
-  color: #fff;
+  color: var(--header-text);
 }
 
 .home-address-chevron {
@@ -896,37 +979,41 @@ a img, button img, [role="link"] img, [role="tab"] img {
 
 @media (min-width: 1024px) {
   .home-header {
-    background: #f8f9fa;
-    color: #1f2937;
+    background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
+    color: var(--header-text);
     padding: 20px 24px;
     border-radius: 0;
     box-shadow: none;
   }
 
+  .home-header--compact {
+    padding: 12px 24px;
+  }
+
   .home-header-grid {
-    grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.4fr) auto;
-    grid-template-areas: "address search avatar";
+    grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.4fr);
+    grid-template-areas: "address search";
     gap: 24px;
   }
 
   .home-address-label {
-    color: #6b7280;
+    color: var(--header-text);
   }
 
   .home-address-value {
-    color: #1f2937;
+    color: var(--header-text);
   }
 
   .home-address-chevron {
-    color: #5e244e;
+    color: #e68457;
   }
 
   .home-avatar-status {
-    border-color: #f8f9fa;
+    border-color: #5e244e;
   }
 
   .home-search-input {
-    border: 1px solid #e5e7eb;
+    border: 1px solid transparent;
   }
 
   .home-layout.has-banners {

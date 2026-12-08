@@ -121,7 +121,7 @@ export default function PedidoDetail() {
   return (
     <div className="container" style={{ paddingBottom: 80 }}>
       <div className="header">
-        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'white', fontSize: 16 }}>←</button>
+        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--header-text)', fontSize: 16 }}>←</button>
         <h1>Pedido #{pedido.id?.slice(0, 8)}</h1>
       </div>
 

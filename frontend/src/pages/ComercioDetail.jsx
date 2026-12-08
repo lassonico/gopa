@@ -67,14 +67,14 @@ export default function ComercioDetail() {
 
   return (
     <div className="container" style={{ paddingBottom: 80 }}>
-      <div style={{ background: 'linear-gradient(to bottom, #6c234b 0%, #961e44 50%, #ee6a2d 100%)', color: 'var(--white)', padding: 16, margin: '-16px -16px 16px', borderBottomLeftRadius: 24, borderBottomRightRadius: 24, position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.32)'}}>
-        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--white)', fontSize: 16, marginBottom: 8 }}>
+      <div style={{ background: 'linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%)', color: 'var(--header-text)', padding: 16, margin: '-16px -16px 16px', borderBottomLeftRadius: 24, borderBottomRightRadius: 24, position: 'sticky', top: 0, zIndex: 50 }}>
+        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--header-text)', fontSize: 16, marginBottom: 8 }}>
           ← Volver
         </button>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           {comercio.logo && (
             <img src={comercio.logo} alt={comercio.nombreNegocio}
-              style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', background: 'rgba(255,255,255,0.2)', flexShrink: 0 }} />
+              style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', background: 'var(--gray-100)', flexShrink: 0 }} />
           )}
           <div>
             <h1 style={{ fontSize: 22, margin: 0 }}>{comercio.nombreNegocio}</h1>

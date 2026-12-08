@@ -176,7 +176,7 @@ export default function Comercios() {
   };
 
   const pendientes = list.filter(c => c.estado === 'pendiente').filter(coincide);
-  const activos = list.filter(c => c.estado === 'aprobado').filter(coincide);
+  const activos = list.filter(c => c.estado !== 'pendiente').filter(coincide);
 
   if (loading) return <div className="loading"><Loader /></div>;
 
@@ -419,11 +419,11 @@ export default function Comercios() {
       <div className="table-container">
         <table>
           <thead>
-            <tr><th>ID</th><th>Negocio</th><th>Propietario</th><th>Teléfono</th><th>Categoría</th><th>Comisión</th><th>Email</th><th>Estado</th><th>Acciones</th></tr>
+            <tr><th>ID</th><th>Negocio</th><th>Propietario</th><th>Teléfono</th><th>Categoría</th><th>Comisión</th><th>Email</th><th>Estado</th><th>Activo</th><th>Acciones</th></tr>
           </thead>
           <tbody>
             {activos.length === 0 ? (
-              <tr><td colSpan={9} style={{ textAlign: 'center', color: 'var(--gray-600)' }}>No hay comercios registrados</td></tr>
+              <tr><td colSpan={10} style={{ textAlign: 'center', color: 'var(--gray-600)' }}>No hay comercios registrados</td></tr>
             ) : activos.map(c => (
               <tr key={c.id}>
                 <td style={{ fontSize: 11, color: '#999', fontFamily: 'monospace' }}>{c.id.slice(0, 8)}…</td>
@@ -437,8 +437,12 @@ export default function Comercios() {
                   ) : <span style={{ color: '#9ca3af' }}>—</span>}
                 </td>
                 <td>{c.email || '—'}</td>
+                <td><span className={`badge badge-${c.estado === 'aprobado' ? 'success' : c.estado === 'rechazado' ? 'danger' : 'warning'}`}>{c.estado || 'sin estado'}</span></td>
                 <td><span className={`badge badge-${c.activo === 'true' ? 'success' : 'danger'}`}>{c.activo === 'true' ? 'Activo' : 'Inactivo'}</span></td>
                 <td style={{ display: 'flex', gap: 4 }}>
+                  {c.estado !== 'aprobado' && (
+                    <button className="btn btn-success btn-sm" onClick={() => setShowModal({ title: 'Aprobar Comercio', message: `¿Aprobar ${c.nombreNegocio}?`, onAction: () => aprobar(c.id) })}>✓ Aprobar</button>
+                  )}
                   <button className="btn btn-outline btn-sm" onClick={() => abrirEditar(c)}>✎ Editar</button>
                   <button className="btn btn-outline btn-sm" title={c.email ? `Enviar correo de restablecimiento a ${c.email}` : 'Sin cuenta vinculada'}
                     onClick={() => c.email

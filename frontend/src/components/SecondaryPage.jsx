@@ -7,12 +7,12 @@ export default function SecondaryPage({ title, kicker, subtitle, showBack = true
     <div className="app-page">
       <div className="app-header">
         {showBack && (
-          <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 16, marginBottom: 8, cursor: 'pointer', padding: 0 }}>
+          <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', color: 'var(--header-text)', fontSize: 16, marginBottom: 8, cursor: 'pointer', padding: 0 }}>
             ← Volver
           </button>
         )}
         {kicker && (
-          <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#ffe8b4', margin: 0 }}>
+          <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--header-text)', margin: 0 }}>
             {kicker}
           </p>
         )}

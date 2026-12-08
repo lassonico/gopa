@@ -52,7 +52,7 @@ export default defineConfig(({ mode }) => {
           name: 'GoPalermo',
           short_name: 'GoPalermo',
           description: 'Tu plataforma de domicilios',
-          theme_color: '#6c234b',
+          theme_color: '#fee7b3',
           background_color: '#f8f9fa',
           display: 'standalone',
           orientation: 'portrait',

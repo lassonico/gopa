@@ -68,7 +68,7 @@ export default function Calificar() {
   return (
     <div className="container">
       <div className="header">
-        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'white', fontSize: 16 }}>←</button>
+        <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--header-text)', fontSize: 16 }}>←</button>
         <h1>Calificar</h1>
       </div>
 
