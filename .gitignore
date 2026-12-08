@@ -50,3 +50,7 @@ errores.txt
 test_error.js
 nul
 {const
+
+# Planes locales de apps móviles (no versionar)
+docs/PLAN-REACT-NATIVE.md
+docs/PLAN-B-MOBILE.md
