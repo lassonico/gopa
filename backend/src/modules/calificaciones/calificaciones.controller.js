@@ -4,10 +4,28 @@ const { generateId, formatDate } = require('../../utils/helpers');
 const SHEET = 'Calificaciones';
 const COMERCIOS = 'Comercios';
 
+// Proyección pública: nunca expone clienteId ni pedidoId.
+function calificacionPublica(c) {
+  return {
+    id: c.id,
+    comercioId: c.comercioId,
+    domiciliarioId: c.domiciliarioId,
+    clienteNombre: c.clienteNombre,
+    calificacionGeneral: c.calificacionGeneral,
+    calidadProductos: c.calidadProductos,
+    tiempoPreparacion: c.tiempoPreparacion,
+    tiempoEntrega: c.tiempoEntrega,
+    atencionComercio: c.atencionComercio,
+    atencionDomiciliario: c.atencionDomiciliario,
+    comentario: c.comentario,
+    fecha: c.fecha,
+  };
+}
+
 exports.getByDomiciliario = async (req, res, next) => {
   try {
     const calificaciones = await repository.findWhere(SHEET, 'domiciliarioId', req.params.domiciliarioId);
-    res.json(calificaciones.filter(c => c.visible !== 'false'));
+    res.json(calificaciones.filter(c => c.visible !== 'false').map(calificacionPublica));
   } catch (error) {
     next(error);
   }
@@ -16,7 +34,7 @@ exports.getByDomiciliario = async (req, res, next) => {
 exports.getByComercio = async (req, res, next) => {
   try {
     const calificaciones = await repository.findWhere(SHEET, 'comercioId', req.params.comercioId);
-    res.json(calificaciones.filter(c => c.visible !== 'false'));
+    res.json(calificaciones.filter(c => c.visible !== 'false').map(calificacionPublica));
   } catch (error) {
     next(error);
   }
@@ -25,8 +43,10 @@ exports.getByComercio = async (req, res, next) => {
 exports.getById = async (req, res, next) => {
   try {
     const calificacion = await repository.findById(SHEET, req.params.id);
-    if (!calificacion) return res.status(404).json({ error: 'Calificación no encontrada' });
-    res.json(calificacion);
+    if (!calificacion || calificacion.visible === 'false') {
+      return res.status(404).json({ error: 'Calificación no encontrada' });
+    }
+    res.json(calificacionPublica(calificacion));
   } catch (error) {
     next(error);
   }

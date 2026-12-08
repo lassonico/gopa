@@ -95,12 +95,51 @@ exports.crearTransaccion = async (req, res, next) => {
   }
 };
 
+const ESTADO_MAP = {
+  APPROVED: 'completado',
+  DECLINED: 'fallido',
+  VOIDED: 'anulado',
+  PENDING: 'pendiente',
+};
+
+// Aplica el estado de una transacción de Wompi al pago local y, si se completa,
+// confirma el pedido. Es idempotente: repetir la misma transición no duplica efectos.
+async function aplicarEstadoTransaccion(pago, { id: txId, status }) {
+  if (!status) return pago;
+
+  const nuevoEstado = ESTADO_MAP[status] || pago.estado;
+  const transaccionId = txId || pago.wompiTransactionId;
+
+  if (nuevoEstado === pago.estado && pago.wompiTransactionId && pago.wompiStatus === status) {
+    return pago;
+  }
+
+  const updates = { estado: nuevoEstado, wompiStatus: status };
+  if (transaccionId) updates.wompiTransactionId = transaccionId;
+  if (nuevoEstado === 'completado') updates.fechaPago = new Date().toISOString();
+
+  await repository.update(SHEET, pago.id, updates);
+
+  if (nuevoEstado === 'completado') {
+    await repository.update(PEDIDOS, pago.pedidoId, {
+      pagoEstado: 'completado',
+      estado: 'confirmado',
+    });
+  }
+
+  return { ...pago, ...updates };
+}
+
+function buscarPagoPorReferencia(pagos, referencia) {
+  return pagos.find(p => p.referencia === referencia);
+}
+
+// GET solo lectura: devuelve el estado local del pago sin tocar Wompi ni la BD.
 exports.consultarTransaccion = async (req, res, next) => {
   try {
     const { referencia } = req.params;
-    const txParam = req.query.tx;
     const pagos = await repository.findAll(SHEET);
-    const pago = pagos.find(p => p.referencia === referencia);
+    const pago = buscarPagoPorReferencia(pagos, referencia);
 
     if (!pago) {
       return res.status(404).json({ error: 'Pago no encontrado' });
@@ -109,8 +148,29 @@ exports.consultarTransaccion = async (req, res, next) => {
       return res.status(403).json({ error: 'No autorizado' });
     }
 
-    // Resolver ID de transacción: query param > guardado > búsqueda por referencia en Wompi
-    let txId = (typeof txParam === 'string' && txParam.startsWith('transaccion_')) ? txParam : pago.wompiTransactionId;
+    res.json(pago);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST de reconciliación: consulta Wompi por la referencia del pago (nunca por un
+// id enviado por el cliente) y aplica el estado. Cubre webhooks perdidos.
+exports.reconciliarTransaccion = async (req, res, next) => {
+  try {
+    const { referencia } = req.params;
+    const pagos = await repository.findAll(SHEET);
+    const pago = buscarPagoPorReferencia(pagos, referencia);
+
+    if (!pago) {
+      return res.status(404).json({ error: 'Pago no encontrado' });
+    }
+    if (pago.clienteId !== req.user.id && req.user.rol !== 'admin') {
+      return res.status(403).json({ error: 'No autorizado' });
+    }
+
+    // El ID de transacción SIEMPRE se resuelve en el servidor.
+    let txId = pago.wompiTransactionId;
     if (!txId) {
       try {
         const encontrada = await wompi.getTransactionByReference(referencia);
@@ -118,42 +178,30 @@ exports.consultarTransaccion = async (req, res, next) => {
           txId = encontrada.id;
           await repository.update(SHEET, pago.id, { wompiTransactionId: txId });
         }
-      } catch (e) { console.warn('[Pagos] búsqueda por referencia falló:', e.message); }
-    }
-
-    // Consultar estado en Wompi si hay ID de transacción
-    if (txId) {
-      const wompiTransaction = await wompi.getTransaction(txId);
-
-      // Actualizar estado local si cambió
-      const estadoMap = {
-        'APPROVED': 'completado',
-        'DECLINED': 'fallido',
-        'VOIDED': 'anulado',
-        'PENDING': 'pendiente'
-      };
-
-      const nuevoEstado = estadoMap[wompiTransaction.status] || pago.estado;
-      if (nuevoEstado !== pago.estado || !pago.wompiTransactionId) {
-        await repository.update(SHEET, pago.id, {
-          estado: nuevoEstado,
-          wompiStatus: wompiTransaction.status,
-          wompiTransactionId: txId,
-          fechaPago: nuevoEstado === 'completado' ? new Date().toISOString() : undefined
-        });
-
-        if (nuevoEstado === 'completado') {
-          await repository.update(PEDIDOS, pago.pedidoId, {
-            pagoEstado: 'completado',
-            estado: 'confirmado'
-          });
-        }
-
-        pago.estado = nuevoEstado;
+      } catch (e) {
+        console.warn('[Pagos] búsqueda por referencia falló:', e.message);
+        return res.status(502).json({ error: 'No se pudo consultar la pasarela de pagos' });
       }
     }
+    if (!txId) {
+      return res.status(404).json({ error: 'Transacción no encontrada en la pasarela' });
+    }
 
-    res.json(pago);
+    let wompiTransaction;
+    try {
+      wompiTransaction = await wompi.getTransaction(txId);
+    } catch (e) {
+      console.warn('[Pagos] consulta de transacción falló:', e.message);
+      return res.status(502).json({ error: 'No se pudo consultar la pasarela de pagos' });
+    }
+
+    // Defensa: la transacción debe pertenecer a esta referencia de pago.
+    if (!wompiTransaction?.reference || wompiTransaction.reference !== pago.referencia) {
+      return res.status(409).json({ error: 'La transacción no corresponde a este pago' });
+    }
+
+    const actualizado = await aplicarEstadoTransaccion(pago, wompiTransaction);
+    res.json(actualizado);
   } catch (error) {
     next(error);
   }
@@ -172,37 +220,24 @@ exports.webhook = async (req, res, next) => {
     const { id: transactionId, status, reference } = transaction;
 
     const pagos = await repository.findAll(SHEET);
-    const pago = pagos.find(p => p.referencia === reference || p.wompiTransactionId === transactionId);
-    
+    const pago = pagos.find(
+      p => (reference && p.referencia === reference) || (transactionId && p.wompiTransactionId === transactionId)
+    );
+
     if (!pago) {
       console.warn('Webhook Wompi: pago no encontrado', { reference, transactionId });
       return res.json({ message: 'Pago no encontrado localmente' });
     }
 
-    const estadoMap = {
-      'APPROVED': 'completado',
-      'DECLINED': 'fallido',
-      'VOIDED': 'anulado',
-      'PENDING': 'pendiente'
-    };
-
-    const nuevoEstado = estadoMap[status] || 'pendiente';
-    
-    await repository.update(SHEET, pago.id, {
-      estado: nuevoEstado,
-      wompiStatus: status,
-      wompiTransactionId: transactionId || pago.wompiTransactionId,
-      fechaPago: nuevoEstado === 'completado' ? new Date().toISOString() : undefined
-    });
-
-    if (nuevoEstado === 'completado') {
-      await repository.update(PEDIDOS, pago.pedidoId, { 
-        pagoEstado: 'completado',
-        estado: 'confirmado'
-      });
+    // La firma ya garantiza autenticidad; verificamos además la referencia para
+    // descartar cruces de transacciones.
+    if (reference && pago.referencia !== reference) {
+      console.warn('Webhook Wompi: referencia no coincide', { reference, pagoRef: pago.referencia });
+      return res.status(400).json({ error: 'Referencia no coincide' });
     }
 
-    res.json({ message: 'Webhook procesado', estado: nuevoEstado });
+    const actualizado = await aplicarEstadoTransaccion(pago, { id: transactionId, status });
+    res.json({ message: 'Webhook procesado', estado: actualizado.estado });
   } catch (error) {
     next(error);
   }

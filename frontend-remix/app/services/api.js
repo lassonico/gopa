@@ -174,7 +174,8 @@ export const cupones = {
 export const pagos = {
   generarEnlace: (data) => api.post('/pagos/generar-enlace', data),
   crearTransaccion: (data) => api.post('/pagos/crear-transaccion', data),
-  consultarTransaccion: (referencia, txId) => api.get(`/pagos/referencia/${referencia}`, { params: txId ? { tx: txId } : {} }),
+  consultarTransaccion: (referencia) => api.get(`/pagos/referencia/${referencia}`),
+  reconciliarTransaccion: (referencia) => api.post(`/pagos/referencia/${referencia}/reconciliar`),
 };
 
 export const promociones = {

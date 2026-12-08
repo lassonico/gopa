@@ -5,10 +5,10 @@ import { pagos } from '../services/api';
 export default function PagoExitoso() {
   const [searchParams] = useSearchParams();
   const ref = searchParams.get('ref');
-  const txId = searchParams.get('id');
   const [pago, setPago] = useState(null);
   const [estado, setEstado] = useState('consultando');
   const [error, setError] = useState('');
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     if (!ref) {
@@ -16,38 +16,55 @@ export default function PagoExitoso() {
       return;
     }
     let cancelados = false;
-    let intervalos = [];
-    const consultar = async () => {
+
+    const aplicar = (data) => {
+      setPago(data);
+      if (data.estado === 'completado') {
+        setEstado('completado');
+      } else if (data.estado === 'fallido' || data.estado === 'anulado') {
+        setEstado('fallido');
+      } else {
+        setEstado('pendiente');
+      }
+    };
+
+    // Solo lectura: el estado lo actualizan el webhook o la reconciliación.
+    const leer = async () => {
       try {
-        const { data } = await pagos.consultarTransaccion(ref, txId);
+        const { data } = await pagos.consultarTransaccion(ref);
         if (cancelados) return;
-        setPago(data);
-        if (data.estado === 'completado') {
-          setEstado('completado');
-        } else if (data.estado === 'fallido' || data.estado === 'anulado') {
-          setEstado('fallido');
-        } else {
-          setEstado('pendiente');
-        }
+        aplicar(data);
       } catch (err) {
         if (cancelados) return;
         setError('No se pudo verificar el pago');
         setEstado('error');
       }
     };
-    consultar();
-    const tick = setInterval(consultar, 4000);
-    const timeout = setTimeout(() => {
-      clearInterval(tick);
-      if (!cancelados && estado === 'pendiente') setEstado('pendiente');
-    }, 120 * 1000);
-    intervalos = [tick, timeout];
+
+    // Comando explícito: reconcilia contra Wompi por la referencia (cubre
+    // webhooks perdidos). Si falla, no es fatal: el webhook o el sondeo siguen.
+    const reconciliar = async () => {
+      try {
+        const { data } = await pagos.reconciliarTransaccion(ref);
+        if (!cancelados) aplicar(data);
+      } catch (err) {}
+    };
+
+    reconciliar();
+    leer();
+    const tick = setInterval(leer, 4000);
+    const recon1 = setTimeout(reconciliar, 12000);
+    const recon2 = setTimeout(reconciliar, 35000);
+    const timeout = setTimeout(() => clearInterval(tick), 120 * 1000);
+
     return () => {
       cancelados = true;
-      intervalos.forEach(clearInterval);
+      clearInterval(tick);
+      clearTimeout(recon1);
+      clearTimeout(recon2);
       clearTimeout(timeout);
     };
-  }, [ref, txId]);
+  }, [ref, intento]);
 
   const resumen = {
     consultando: { titulo: 'Verificando pago…', icono: '⏳', desc: 'Espera mientras confirmamos tu transacción.' },
@@ -82,7 +99,13 @@ export default function PagoExitoso() {
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           {estado === 'pendiente' && (
-            <button className="btn btn-primary" onClick={() => setEstado('consultando')}>
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setEstado('consultando');
+                setIntento((n) => n + 1);
+              }}
+            >
               Reintentar
             </button>
           )}
