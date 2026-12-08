@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
 import { json } from '@remix-run/node';
 import { useLoaderData } from '@remix-run/react';
+import { useAuth } from '../contexts/AuthContext';
 import { apiGetSafe, asArray } from '../lib/api.server';
 import { absoluteUrl, DEFAULT_DESCRIPTION, organizationJsonLd, websiteJsonLd } from '../lib/seo';
 import { esCiudadNeiva } from '../utils/formatTiempo';
@@ -62,6 +64,37 @@ export const meta = ({ data }) => {
 
 export default function Index() {
   const { comercios, categorias, promociones } = useLoaderData();
+  const { user } = useAuth();
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const headerScrolledRef = useRef(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      if (!headerScrolledRef.current && y > 56) {
+        headerScrolledRef.current = true;
+        setHeaderScrolled(true);
+      } else if (headerScrolledRef.current && y < 8) {
+        headerScrolledRef.current = false;
+        setHeaderScrolled(false);
+      }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
   const banners = promociones
     .filter((p) => p.tipo === 'banner' && p.activo === 'true')
     .map((p) => ({ ...p, imagen: fixImage(p.imagen) }));
@@ -72,7 +105,7 @@ export default function Index() {
 
   return (
     <div className="app-page" style={{ fontFamily: "'Poppins', sans-serif", background: '#f8f9fa' }}>
-      <header className="app-header home-header">
+      <header className={`app-header home-header${headerScrolled ? ' home-header--compact' : ''}`}>
         <div className="home-header-grid">
           <div className="home-header-address home-address-row">
             <div className="home-address-pin">
@@ -80,8 +113,11 @@ export default function Index() {
             </div>
             <div>
               <p className="home-address-label" style={{ fontSize: 10 }}>Entregar en</p>
-              <p className="home-address-value" style={{ fontSize: 13, fontWeight: 600 }}>Palermo, Huila</p>
+              <p className="home-address-value" style={{ fontSize: 13, fontWeight: 600, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {mounted && user?.direccion ? user.direccion : 'Completa tu perfil'}
+              </p>
             </div>
+            <svg className="home-address-chevron" aria-hidden="true" style={{ fontSize: 10 }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M6 9l6 6 6-6" /></svg>
           </div>
 
           <form action="/comercios" method="get" className="home-header-search" style={{ position: 'relative' }}>
@@ -93,11 +129,14 @@ export default function Index() {
               aria-label="Buscar productos y comercios"
               style={{
                 width: '100%', padding: '12px 16px 12px 48px', borderRadius: 9999,
-                background: '#fff', color: '#374151', fontSize: 14, border: 'none',
+                background: '#fff', color: '#374151', fontSize: 14, border: '1px solid transparent',
                 boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)',
               }}
             />
             <svg aria-hidden="true" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#aa1c41' }} xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
+            <div style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: '#ffe8b4', padding: 8, borderRadius: '50%', cursor: 'pointer' }}>
+              <svg style={{ color: '#5e244e', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></svg>
+            </div>
           </form>
         </div>
       </header>
