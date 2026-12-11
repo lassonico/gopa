@@ -21,22 +21,19 @@ export const links = () => [
   { rel: 'manifest', href: '/manifest.webmanifest' },
 ];
 
-export const meta = () => [
-  { property: 'og:site_name', content: 'GoPalermo' },
-  { name: 'theme-color', content: '#fee7b3' },
-  { name: 'twitter:card', content: 'summary_large_image' },
-  { name: 'mobile-web-app-capable', content: 'yes' },
-  { name: 'apple-mobile-web-app-capable', content: 'yes' },
-  { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
-  { name: 'apple-mobile-web-app-title', content: 'GoPalermo' },
-];
-
 export default function App() {
   return (
     <html lang="es">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <meta name="theme-color" content="#fee7b3" />
+        <meta property="og:site_name" content="GoPalermo" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="GoPalermo" />
         <Meta />
         <Links />
       </head>
