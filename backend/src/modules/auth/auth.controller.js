@@ -118,7 +118,7 @@ const getLockoutTimeRemaining = (email) => {
 
 exports.register = async (req, res, next) => {
   try {
-    const { nombre, email: rawEmail, telefono, password, direccion } = req.body;
+    const { nombre, email: rawEmail, telefono, password, direccion, pruebaSms } = req.body;
     const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
     if (!nombre || !email || !password) {
       return res.status(400).json({ error: 'Nombre, email y contraseña son requeridos' });
@@ -146,11 +146,20 @@ exports.register = async (req, res, next) => {
       return res.status(400).json({ error: 'El email ya está registrado' });
     }
     const hashedPassword = await bcrypt.hash(password, 12);
+    const { verificarPruebaSms, emailVerificado: comprobarEmailVerificado } = require('../verificacion/verificacion.controller');
+    if (!telefono || !verificarPruebaSms(pruebaSms, telefono)) {
+      return res.status(400).json({ error: 'Debes verificar tu número de celular con el código SMS' });
+    }
+    if (!(await comprobarEmailVerificado(email).catch(() => false))) {
+      return res.status(400).json({ error: 'Debes verificar tu correo con el código enviado' });
+    }
     const newUser = {
       id: generateId(),
       nombre,
       email,
       telefono: telefono || '',
+      telefonoVerificado: 'true',
+      emailVerificado: 'true',
       direccion: direccion || '',
       password: hashedPassword,
       rol: 'cliente',

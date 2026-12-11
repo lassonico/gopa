@@ -37,21 +37,75 @@ async function seedUser(repo, overrides = {}) {
   return user;
 }
 
+async function prepararVerificacion(repo, { email, telefono }) {
+  const jwt = nodeRequire('jsonwebtoken');
+  await repo.create('Verificaciones', {
+    id: `ver-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    canal: 'email',
+    destino: email,
+    verificado: 'true',
+    fechaCreacion: new Date().toISOString(),
+  });
+  return jwt.sign(
+    { phone: `+57${telefono}`, canal: 'sms', typ: 'sms_verification' },
+    process.env.JWT_SECRET,
+    { expiresIn: '2h' }
+  );
+}
+
 describe('Auth - registro', () => {
   it('registra un nuevo cliente', async () => {
     const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const pruebaSms = await prepararVerificacion(repo, { email: 'ana@test.com', telefono: '3005556666' });
     const res = await request(app).post('/api/auth/register').send({
       nombre: 'Ana María',
       email: 'ana@test.com',
       password: 'ClaveSegura123!',
       telefono: '3005556666',
       mayorEdad: true,
+      pruebaSms,
     });
 
     expect(res.status).toBe(201);
     expect(res.body.user.email).toBe('ana@test.com');
     expect(res.body.user.rol).toBe('cliente');
     expect(res.body.user.password).toBeUndefined();
+    expect(res.body.user.telefonoVerificado).toBe('true');
+    expect(res.body.user.emailVerificado).toBe('true');
+  });
+
+  it('rechaza 400 sin verificación del celular', async () => {
+    const app = buildApp();
+    const res = await request(app).post('/api/auth/register').send({
+      nombre: 'Sin Verificar',
+      email: 'sinverif-reg@test.com',
+      password: 'ClaveSegura123!',
+      telefono: '3001112233',
+      mayorEdad: true,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('celular');
+  });
+
+  it('rechaza 400 sin verificación del correo', async () => {
+    const app = buildApp();
+    const jwt = nodeRequire('jsonwebtoken');
+    const pruebaSms = jwt.sign(
+      { phone: '+573001112233', canal: 'sms', typ: 'sms_verification' },
+      process.env.JWT_SECRET,
+      { expiresIn: '2h' }
+    );
+    const res = await request(app).post('/api/auth/register').send({
+      nombre: 'Correo Sin Verificar',
+      email: 'correo-sin-verif@test.com',
+      password: 'ClaveSegura123!',
+      telefono: '3001112233',
+      mayorEdad: true,
+      pruebaSms,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('correo');
   });
 
   it('rechaza 400 sin confirmación de mayoría de edad', async () => {
@@ -318,5 +372,36 @@ describe('Auth - tokens FCM multi-dispositivo', () => {
     const tokens = JSON.parse(user.fcmTokens);
     expect(tokens).toContain(tokenWeb);
     expect(tokens).toContain(tokenCelular);
+  });
+});
+
+describe('Auth - Google', () => {
+  it('inicia sesión o crea usuario con access_token válido', async () => {
+    const app = buildApp();
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        sub: 'google-sub-1',
+        email: 'google-user@test.com',
+        name: 'Google User',
+        picture: 'https://example.com/avatar.png',
+      }),
+    }));
+    const res = await request(app)
+      .post('/api/auth/google')
+      .send({ access_token: 'a'.repeat(40) });
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe('google-user@test.com');
+    expect(res.body.user.rol).toBe('cliente');
+  });
+
+  it('rechaza 401 con access_token inválido', async () => {
+    const app = buildApp();
+    global.fetch = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
+    const res = await request(app)
+      .post('/api/auth/google')
+      .send({ access_token: 'b'.repeat(40) });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toContain('Google');
   });
 });

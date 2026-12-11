@@ -26,7 +26,9 @@ export function validateRegister(form) {
   if (!(form.nombre || '').trim()) return 'Ingresa tu nombre completo.';
   const email = (form.email || '').trim();
   if (!EMAIL_RE.test(email)) return 'Ingresa un correo electrónico válido.';
-  if ((form.telefono || '').trim() && !PHONE_RE.test(form.telefono.trim())) return 'El teléfono no es válido.';
+  const telefono = (form.telefono || '').trim();
+  if (!telefono) return 'Ingresa tu número de celular.';
+  if (!/^3\d{9}$/.test(telefono)) return 'El celular debe tener 10 dígitos y empezar por 3.';
   const pwError = passwordError(form.password);
   if (pwError) return pwError;
   if (form.password !== form.confirmPassword) return 'Las contraseñas no coinciden.';
