@@ -1,10 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from '@remix-run/react';
 import { useInstallPrompt, isIOS, isIOSStandalone } from '../hooks/useInstallPrompt';
+
+const HIDE_ON = new Set([
+  '/login',
+  '/register',
+  '/olvide-password',
+  '/reset-password',
+  '/solicitar-registro',
+  '/registrar-servicio',
+  '/registrar-domiciliario',
+]);
 
 export default function InstallBanner() {
   const { canInstall, isInstalled, promptInstall } = useInstallPrompt();
   const [dismissed, setDismissed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const location = useLocation();
 
+  useEffect(() => { setMounted(true); }, []);
+
+  if (!mounted) return null;
+  if (HIDE_ON.has(location.pathname)) return null;
   if (isInstalled) return null;
   if (isIOS()) {
     if (isIOSStandalone()) return null;

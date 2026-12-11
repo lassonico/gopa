@@ -15,6 +15,11 @@ const messaging = firebase.messaging();
 self.addEventListener('install', function() { self.skipWaiting(); });
 self.addEventListener('activate', function(event) { event.waitUntil(self.clients.claim()); });
 
+// Handler fetch requerido por Chrome para considerar la PWA instalable.
+// Sin él, Chrome ofrece "Crear acceso directo" en vez de instalar la app.
+// No intercepta peticiones: deja que el navegador las maneje normalmente.
+self.addEventListener('fetch', function() {});
+
 const ICON = '/icon-192.png';
 
 messaging.onBackgroundMessage(function(payload) {

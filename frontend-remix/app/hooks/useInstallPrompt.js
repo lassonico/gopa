@@ -12,13 +12,24 @@ function emit() {
 function attachListeners() {
   if (attached || typeof window === 'undefined') return;
   attached = true;
+  // Si el evento beforeinstallprompt se disparó antes de que cargara este
+  // módulo, lo recogemos de la captura temprana hecha en el <head>.
+  if (window.__deferredInstallPrompt) deferredPrompt = window.__deferredInstallPrompt;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
+    window.__deferredInstallPrompt = e;
     emit();
+  });
+  window.addEventListener('installpromptready', () => {
+    if (window.__deferredInstallPrompt) {
+      deferredPrompt = window.__deferredInstallPrompt;
+      emit();
+    }
   });
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
+    window.__deferredInstallPrompt = null;
     installed = true;
     emit();
   });
@@ -63,9 +74,10 @@ export function useInstallPrompt() {
 }
 
 export function isIOS() {
+  if (typeof navigator === 'undefined') return false;
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
 export function isIOSStandalone() {
-  return isIOS() && (window.navigator.standalone === true);
+  return isIOS() && typeof window !== 'undefined' && window.navigator.standalone === true;
 }

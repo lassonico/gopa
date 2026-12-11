@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useRouteError } from '@remix-run/react';
 import styles from './styles/global.css?url';
 import { AuthProvider } from './contexts/AuthContext';
@@ -9,6 +10,7 @@ import NotFound from './components/NotFound';
 import PushListener from './components/PushListener';
 import FcmTokenSync from './components/FcmTokenSync';
 import NotifPermissionModal from './components/NotifPermissionModal';
+import InstallBanner from './components/InstallBanner';
 import BannerCookies from './components/BannerCookies';
 
 export const links = () => [
@@ -22,6 +24,14 @@ export const links = () => [
 ];
 
 export default function App() {
+  // Registra el service worker al iniciar para que Chrome reconozca la PWA
+  // como instalable (requiere un SW con handler 'fetch' controlando el scope /).
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }, []);
+
   return (
     <html lang="es">
       <head>
@@ -34,6 +44,11 @@ export default function App() {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="GoPalermo" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){window.__deferredInstallPrompt=window.__deferredInstallPrompt||null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;try{window.dispatchEvent(new Event('installpromptready'));}catch(_){}});window.addEventListener('appinstalled',function(){window.__deferredInstallPrompt=null;try{window.dispatchEvent(new Event('installed'));}catch(_){}});})();`,
+          }}
+        />
         <Meta />
         <Links />
       </head>
@@ -44,6 +59,7 @@ export default function App() {
               <ToastProvider>
                 <Outlet />
                 <SiteNav />
+                <InstallBanner />
                 <PushListener />
                 <FcmTokenSync />
                 <NotifPermissionModal />

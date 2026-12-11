@@ -50,7 +50,7 @@ export async function requestFcmToken() {
     // devuelve el mismo token muerto (FCM responde "unregistered"). Al
     // desuscribirnos y volver a pedir, FCM registra una suscripción/token
     // nuevos y válidos. Solo se hace al iniciar sesión (poco frecuente).
-    const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+    const registration = await navigator.serviceWorker.register('/sw.js');
     const existing = await registration.pushManager.getSubscription();
     if (existing) await existing.unsubscribe();
     const currentToken = await getToken(messaging, {
@@ -68,14 +68,14 @@ export async function requestFcmToken() {
 }
 
 // Renueva el token sin pedir permiso: solo si ya fue concedido.
-// SIEMPRE usa la registration de firebase-messaging-sw.js: si no se indica,
-// getToken cae en el service worker del PWA (sw.js), que no muestra notificaciones
-// y por eso el push termina en el aviso genérico "Este sitio se actualizó en segundo plano".
+// SIEMPRE usa la registration de sw.js (PWA + notificaciones): si no se indica,
+// getToken cae en un service worker sin notificaciones y el push termina en el
+// aviso genérico "Este sitio se actualizó en segundo plano".
 export async function refreshFcmToken() {
   if (!messaging) return null;
   if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return null;
   try {
-    const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+    const registration = await navigator.serviceWorker.register('/sw.js');
     const currentToken = await getToken(messaging, {
       serviceWorkerRegistration: registration,
       vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
