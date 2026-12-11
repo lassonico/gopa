@@ -350,7 +350,7 @@ export default function Dashboard() {
         {enPreparacion.map(p => <PedidoCard key={p.id} pedido={p} accionando={accionando[p.id]} onAction={cambiarEstado} />)}
       </Seccion>
 
-      <Seccion titulo={`Listos (${listos.length})`} color="#166534" vacio="" hay={listos.length > 0}>
+      <Seccion titulo={`Recogidos (${listos.length})`} color="#166534" vacio="" hay={listos.length > 0}>
         {listos.map(p => <PedidoCard key={p.id} pedido={p} accionando={accionando[p.id]} onAction={cambiarEstado} />)}
       </Seccion>
 
@@ -491,10 +491,12 @@ function PedidoCard({ pedido, onAction, accionando }) {
           <ActionBtn primary label={busy ? '…' : '👨‍🍳 A cocina'} color="#e68457" disabled={busy} onClick={() => onAction(pedido.id, 'en preparación')} />
         )}
         {pedido.estado === 'en preparación' && (
-          <ActionBtn primary label={busy ? '…' : '📦 Listo / Recogido'} color="#5E244E" disabled={busy} onClick={() => onAction(pedido.id, 'recogido')} />
+          <span style={{ fontSize: 12, color: pedido.domiciliarioId ? '#166534' : '#e68457', fontWeight: 600 }}>
+            {pedido.domiciliarioId ? 'Repartidor asignado — esperando recogida 🛵' : 'Esperando que un repartidor lo acepte 🛵'}
+          </span>
         )}
         {pedido.estado === 'recogido' && (
-          <span style={{ fontSize: 12, color: '#166534', fontWeight: 600 }}>Esperando domiciliario 🛵</span>
+          <span style={{ fontSize: 12, color: '#166534', fontWeight: 600 }}>Recogido por el repartidor 🛵</span>
         )}
       </div>
     </article>

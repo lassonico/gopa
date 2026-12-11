@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from '@remix-run/react';
 import { pedidos, pagos } from '../services/api';
 import api from '../services/api';
@@ -7,6 +7,7 @@ import { useCart } from '../context/CartContext';
 import { construirItemsParaCarrito } from '../utils/reorder';
 import AlertModal from '../components/AlertModal';
 import Loader from '../components/Loader';
+import { useToast } from '../components/Toast';
 import SeguimientoMapa from '../components/SeguimientoMapa.client';
 
 const badgeClass = {
@@ -41,6 +42,8 @@ export default function PedidoDetail() {
   const [reversionEnviada, setReversionEnviada] = useState(false);
   const [enviandoReversion, setEnviandoReversion] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const toast = useToast();
+  const toastUbicacionRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -86,11 +89,18 @@ export default function PedidoDetail() {
   }, [cargarPedido]);
 
   const enCamino = pedido?.estado === 'en camino';
+  const ubicacionUsuario = !!parseFloat(pedido?.lat) && !!parseFloat(pedido?.lng);
 
   useEffect(() => {
     const interval = setInterval(cargarPedido, enCamino ? 5000 : 15000);
     return () => clearInterval(interval);
   }, [cargarPedido, enCamino]);
+
+  useEffect(() => {
+    if (!pedido || !enCamino || ubicacionUsuario || toastUbicacionRef.current) return;
+    toastUbicacionRef.current = true;
+    toast.info('El seguimiento del repartidor en el mapa solo se visualiza si compartiste tu ubicación actual al hacer el pedido.');
+  }, [pedido, enCamino, ubicacionUsuario, toast]);
 
   const pagar = async () => {
     try {
@@ -226,25 +236,7 @@ export default function PedidoDetail() {
         </div>
       </div>
 
-      {pedido.direccionEntrega && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3 style={{ fontSize: 15, marginBottom: 4 }}>Dirección de entrega</h3>
-          {parseFloat(pedido.lat) && parseFloat(pedido.lng) ? (
-            <div>
-              <iframe
-                title="Mapa de entrega"
-                src={`https://maps.google.com/maps?q=${pedido.lat},${pedido.lng}&z=16&output=embed`}
-                style={{ width: '100%', height: 180, border: 0, borderRadius: 10 }}
-                allowFullScreen
-              />
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${pedido.lat},${pedido.lng}`}
-                target="_blank" rel="noreferrer"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600, marginTop: 8 }}
-              >
-                🗺️ Ver ruta en Google Maps
-              </a>
-      {mounted && enCamino && parseFloat(pedido.domiciliarioLat) && parseFloat(pedido.domiciliarioLng) && (
+      {mounted && enCamino && ubicacionUsuario && parseFloat(pedido.domiciliarioLat) && parseFloat(pedido.domiciliarioLng) && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <h3 style={{ fontSize: 15 }}>Tu pedido va en camino</h3>
@@ -265,10 +257,26 @@ export default function PedidoDetail() {
       )}
 
       {pedido.direccionEntrega && (
-                <p style={{ fontSize: 13, color: 'var(--gray-600)', marginTop: 8 }}>
-                  {pedido.direccionEntrega.replace(/\n?📍 https:\/\/maps\.google\.com\/\?q=[^\n]+/g, '').trim()}
-                </p>
-              )}
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ fontSize: 15, marginBottom: 4 }}>Dirección de entrega</h3>
+          {parseFloat(pedido.lat) && parseFloat(pedido.lng) ? (
+            <div>
+              <iframe
+                title="Mapa de entrega"
+                src={`https://maps.google.com/maps?q=${pedido.lat},${pedido.lng}&z=16&output=embed`}
+                style={{ width: '100%', height: 180, border: 0, borderRadius: 10 }}
+                allowFullScreen
+              />
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${pedido.lat},${pedido.lng}`}
+                target="_blank" rel="noreferrer"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600, marginTop: 8 }}
+              >
+                🗺️ Ver ruta en Google Maps
+              </a>
+              <p style={{ fontSize: 13, color: 'var(--gray-600)', marginTop: 8 }}>
+                {pedido.direccionEntrega.replace(/\n?📍 https:\/\/maps\.google\.com\/\?q=[^\n]+/g, '').trim()}
+              </p>
             </div>
           ) : (
             <p style={{ fontSize: 14, color: 'var(--gray-600)' }}>{pedido.direccionEntrega}</p>
@@ -293,10 +301,15 @@ export default function PedidoDetail() {
           <button onClick={reordenar} className="btn btn-primary" disabled={reordenando} style={{ width: '100%' }}>
             {reordenando ? 'Cargando...' : '🔄 Comprar de nuevo'}
           </button>
-          {pedido.estado === 'entregado' && (
+          {pedido.estado === 'entregado' && !pedido.yaCalificado && (
             <Link to={`/pedidos/${id}/calificar`} className="btn btn-secondary" style={{ textDecoration: 'none', display: 'block', textAlign: 'center' }}>
               Calificar
             </Link>
+          )}
+          {pedido.estado === 'entregado' && pedido.yaCalificado && (
+            <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 600, color: '#6b7280', padding: 10, borderRadius: 12, background: '#f3f4f6' }}>
+              ✓ Ya calificaste este pedido
+            </div>
           )}
           {puedeReversion && (
             <button onClick={solicitarReversion} disabled={enviandoReversion}

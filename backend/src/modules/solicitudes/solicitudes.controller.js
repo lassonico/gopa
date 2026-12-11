@@ -124,6 +124,26 @@ exports.solicitarRegistroComercio = async (req, res, next) => {
       return res.status(400).json({ error: 'Debes declarar que tienes derechos sobre las imágenes' });
     }
 
+    // Evita duplicados: mismo correo ya registrado como comercio o con
+    // una solicitud pendiente en curso.
+    const existeComercio = (await repository.findAll('Comercios'))
+      .some(c => String(c.email || '').toLowerCase().trim() === emailContacto);
+    if (existeComercio) {
+      return res.status(409).json({ error: 'Ya existe un comercio registrado con este correo' });
+    }
+    const tienePendiente = (await repository.findAll(SHEET)).some(s => {
+      if (s.tipo !== 'registro_comercio' || s.estado !== 'pendiente') return false;
+      try {
+        const d = JSON.parse(s.datos);
+        return String(d.email || d.cuentaEmail || '').toLowerCase().trim() === emailContacto;
+      } catch {
+        return false;
+      }
+    });
+    if (tienePendiente) {
+      return res.status(409).json({ error: 'Ya hay una solicitud pendiente con este correo' });
+    }
+
     let cuentaPasswordHash = '';
     if (body.cuentaEmail && body.cuentaPassword) {
       const bcrypt = require('bcryptjs');
@@ -260,46 +280,80 @@ exports.aprobar = async (req, res, next) => {
         return res.status(409).json({ error: `El correo ${emailDom} ya está en uso por otro usuario` });
       }
 
-      await repository.update(SHEET, solicitud.id, { estado: 'aprobado' });
-
-      const nuevoUsuario = {
-        id: generateId(),
-        nombre: solicitud.usuarioNombre || datos.nombre || '',
-        email: emailDom,
-        telefono: datos.telefono || '',
-        direccion: '',
-        password: await bcrypt.hash(password, 10),
-        usuario: usuarioNorm,
-        rol: 'domiciliario',
-        activo: 'true',
-        disponible: 'true',
-        fechaRegistro: formatDate()
-      };
-      await repository.create('Usuarios', nuevoUsuario);
-
-      if (emailDom) {
-        cola.encolar('bienvenida-domiciliario', { email: emailDom, nombre: nuevoUsuario.nombre, usuario: usuarioNorm });
+      const claimed = await repository.compareAndSet(
+        SHEET, solicitud.id, { estado: 'pendiente' }, { estado: 'aprobado' }
+      );
+      if (!claimed) {
+        return res.status(400).json({ error: 'Esta solicitud ya fue procesada' });
       }
 
-      await repository.create('Notificaciones', {
-        id: generateId(),
-        titulo: '¡Bienvenido al equipo! 🛵',
-        mensaje: `Tu solicitud fue aprobada. Ya puedes iniciar sesión en la app de domiciliarios con el usuario "${usuarioNorm}" asignado por el administrador.`,
-        destinatarioId: nuevoUsuario.id,
-        dirigidoA: '',
-        tipo: 'cuenta',
-        leida: 'false',
-        fecha: formatDate()
-      });
+      try {
+        const nuevoUsuario = {
+          id: generateId(),
+          nombre: solicitud.usuarioNombre || datos.nombre || '',
+          email: emailDom,
+          telefono: datos.telefono || '',
+          direccion: '',
+          password: await bcrypt.hash(password, 10),
+          usuario: usuarioNorm,
+          rol: 'domiciliario',
+          activo: 'true',
+          disponible: 'true',
+          fechaRegistro: formatDate()
+        };
+        await repository.create('Usuarios', nuevoUsuario);
+
+        if (emailDom) {
+          cola.encolar('bienvenida-domiciliario', { email: emailDom, nombre: nuevoUsuario.nombre, usuario: usuarioNorm });
+        }
+
+        await repository.create('Notificaciones', {
+          id: generateId(),
+          titulo: '¡Bienvenido al equipo! 🛵',
+          mensaje: `Tu solicitud fue aprobada. Ya puedes iniciar sesión en la app de domiciliarios con el usuario "${usuarioNorm}" asignado por el administrador.`,
+          destinatarioId: nuevoUsuario.id,
+          dirigidoA: '',
+          tipo: 'cuenta',
+          leida: 'false',
+          fecha: formatDate()
+        });
+      } catch (errorCrear) {
+        await repository.update(SHEET, solicitud.id, { estado: 'pendiente' }).catch(() => {});
+        throw errorCrear;
+      }
 
       return res.json({ message: `Domiciliario aprobado. Cuenta creada con usuario "${usuarioNorm}".` });
     }
 
-    await repository.update(SHEET, req.params.id, { estado: 'aprobado' });
+    if (solicitud.tipo !== 'registro_comercio') {
+      return res.status(400).json({ error: 'Tipo de solicitud no soportada' });
+    }
 
-    if (solicitud.tipo === 'registro_comercio') {
-      const datos = JSON.parse(solicitud.datos);
-      const emailComercio = String(datos.email || datos.cuentaEmail || '').toLowerCase().trim();
+    let datos;
+    try {
+      datos = JSON.parse(solicitud.datos);
+    } catch {
+      return res.status(400).json({ error: 'Los datos de la solicitud están corruptos' });
+    }
+    const emailComercio = String(datos.email || datos.cuentaEmail || '').toLowerCase().trim();
+
+    const comRepo = require('../../repositories');
+    const claimed = await repository.compareAndSet(
+      SHEET, solicitud.id, { estado: 'pendiente' }, { estado: 'aprobado' }
+    );
+    if (!claimed) {
+      return res.status(400).json({ error: 'Esta solicitud ya fue procesada' });
+    }
+
+    try {
+      if (emailComercio) {
+        const existente = (await comRepo.findAll('Comercios'))
+          .find(c => String(c.email || '').toLowerCase().trim() === emailComercio);
+        if (existente) {
+          await repository.update(SHEET, solicitud.id, { estado: 'pendiente' }).catch(() => {});
+          return res.status(409).json({ error: 'Ya existe un comercio registrado con este correo' });
+        }
+      }
       const comercio = {
         id: generateId(),
         ...datos,
@@ -317,7 +371,6 @@ exports.aprobar = async (req, res, next) => {
       delete comercio.telefonoVerificado;
       delete comercio.declaraDerechos;
       delete comercio.declaraDerechosFecha;
-      const comRepo = require('../../repositories');
       await comRepo.create('Comercios', comercio);
 
       if (Array.isArray(datos.productos) && datos.productos.length > 0) {
@@ -394,6 +447,9 @@ exports.aprobar = async (req, res, next) => {
           });
         }
       }
+    } catch (errorCrear) {
+      await repository.update(SHEET, solicitud.id, { estado: 'pendiente' }).catch(() => {});
+      throw errorCrear;
     }
 
     res.json({ message: 'Solicitud aprobada' });
@@ -404,7 +460,12 @@ exports.aprobar = async (req, res, next) => {
 
 exports.rechazar = async (req, res, next) => {
   try {
-    await repository.update(SHEET, req.params.id, { estado: 'rechazado' });
+    const solicitud = await repository.findById(SHEET, req.params.id);
+    if (!solicitud) return res.status(404).json({ error: 'Solicitud no encontrada' });
+    if (solicitud.estado !== 'pendiente') {
+      return res.status(400).json({ error: `Esta solicitud ya está ${solicitud.estado}` });
+    }
+    await repository.update(SHEET, solicitud.id, { estado: 'rechazado' });
     res.json({ message: 'Solicitud rechazada' });
   } catch (error) {
     next(error);

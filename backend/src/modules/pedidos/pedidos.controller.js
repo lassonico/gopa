@@ -56,11 +56,13 @@ exports.getAll = async (req, res, next) => {
     let pedidos;
     if (rol === 'domiciliario') {
       const asignados = await repository.findWhere(SHEET, 'domiciliarioId', req.user.id);
-      const libres = await repository.findWhereIn(SHEET, 'estado', ['recogido', 'en camino']);
-      pedidos = [
-        ...libres.filter(p => !p.domiciliarioId),
-        ...asignados
-      ];
+      // Pedidos disponibles para aceptar: confirmados/en preparación/recogidos
+      // que todavía no tienen repartidor. Una vez aceptados pasan a "asignados".
+      const disponibles = await repository.findWhereIn(SHEET, 'estado', ['confirmado', 'en preparación', 'recogido']);
+      const mapa = new Map();
+      for (const p of disponibles) if (!p.domiciliarioId) mapa.set(p.id, p);
+      for (const p of asignados) mapa.set(p.id, p);
+      pedidos = Array.from(mapa.values());
       if (estados.length > 0) {
         pedidos = pedidos.filter(p => estados.includes(p.estado));
       }
@@ -88,7 +90,51 @@ exports.getById = async (req, res, next) => {
       || (u.rol === 'comercio' && pedido.comercioId === u.comercioId)
       || (u.rol === 'domiciliario' && (!pedido.domiciliarioId || pedido.domiciliarioId === u.id));
     if (!permitido) return res.status(403).json({ error: 'No tienes permisos para ver este pedido' });
+    if (u.rol === 'cliente' && pedido.clienteId === u.id) {
+      const calificaciones = await repository.findWhere('Calificaciones', 'pedidoId', pedido.id);
+      const yaCalificado = calificaciones.some(c => c.clienteId === u.id);
+      return res.json({ ...pedido, yaCalificado });
+    }
     res.json(pedido);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// El repartidor acepta/toma el pedido. El primero que lo acepta se queda con
+// él (asignación atómica); los demás reciben 409.
+exports.aceptar = async (req, res, next) => {
+  try {
+    if (req.user.rol !== 'domiciliario') {
+      return res.status(403).json({ error: 'Solo un repartidor puede aceptar pedidos' });
+    }
+    const pedido = await repository.findById(SHEET, req.params.id);
+    if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
+
+    if (pedido.domiciliarioId && pedido.domiciliarioId !== req.user.id) {
+      return res.status(409).json({ error: 'Otro repartidor tomó este pedido primero' });
+    }
+    if (pedido.domiciliarioId === req.user.id) {
+      return res.json({ message: 'Ya tienes este pedido', pedido });
+    }
+    if (!['confirmado', 'en preparación', 'recogido'].includes(pedido.estado)) {
+      return res.status(400).json({ error: 'Este pedido aún no está disponible para aceptar' });
+    }
+
+    const asignado = await repository.compareAndSet(SHEET, pedido.id, { domiciliarioId: '' }, { domiciliarioId: req.user.id });
+    if (!asignado) {
+      return res.status(409).json({ error: 'Otro repartidor tomó este pedido primero' });
+    }
+
+    res.json({ message: 'Pedido aceptado', pedido: { ...pedido, domiciliarioId: req.user.id } });
+
+    const pidCorto = pedido.id.slice(0, 8);
+    cola.encolar('push-usuario', {
+      userId: pedido.clienteId,
+      title: 'Pedido aceptado 🛵',
+      body: `Un repartidor tomó tu pedido #${pidCorto} y se prepara para entregarlo.`,
+      data: { tipo: 'pedido', pedidoId: pedido.id },
+    });
   } catch (error) {
     next(error);
   }
@@ -190,23 +236,30 @@ exports.cambiarEstado = async (req, res, next) => {
       return res.status(400).json({ error: 'El pedido programado aún no llega a su hora; se activará solo' });
     }
 
-    if (req.user.rol === 'comercio' && !['confirmado', 'en preparación', 'recogido'].includes(estado)) {
-      return res.status(403).json({ error: 'El comercio solo puede cambiar a: confirmado, en preparación, recogido' });
+    if (req.user.rol === 'comercio' && !['confirmado', 'en preparación'].includes(estado)) {
+      return res.status(403).json({ error: 'El comercio solo puede cambiar a: confirmado, en preparación' });
     }
     if (req.user.rol === 'comercio' && pedido.comercioId !== req.user.comercioId) {
       return res.status(403).json({ error: 'No tienes permisos para modificar este pedido' });
     }
-    if (req.user.rol === 'domiciliario' && !['en camino', 'entregado'].includes(estado)) {
-      return res.status(403).json({ error: 'El domiciliario solo puede cambiar a: en camino, entregado' });
-    }
-    if (req.user.rol === 'domiciliario' && pedido.domiciliarioId && pedido.domiciliarioId !== req.user.id) {
-      return res.status(403).json({ error: 'Este pedido está asignado a otro domiciliario' });
+    if (req.user.rol === 'domiciliario') {
+      if (!['recogido', 'en camino', 'entregado'].includes(estado)) {
+        return res.status(403).json({ error: 'El repartidor solo puede cambiar a: recogido, en camino, entregado' });
+      }
+      if (!pedido.domiciliarioId || pedido.domiciliarioId !== req.user.id) {
+        return res.status(403).json({ error: 'Primero debes aceptar el pedido para gestionarlo' });
+      }
+      const transiciones = {
+        recogido: ['confirmado', 'en preparación', 'recogido'],
+        'en camino': ['recogido', 'en camino'],
+        entregado: ['en camino', 'entregado'],
+      };
+      if (!transiciones[estado].includes(pedido.estado)) {
+        return res.status(400).json({ error: `No puedes pasar de "${pedido.estado}" a "${estado}"` });
+      }
     }
 
     const updates = { estado };
-    if (req.user.rol === 'domiciliario' && !pedido.domiciliarioId) {
-      updates.domiciliarioId = req.user.id;
-    }
     if (estado === 'entregado') {
       updates.fechaEntrega = formatDate();
       if (pedido.metodoPago === 'efectivo' || pedido.metodoPago === 'tarjeta') {
@@ -219,7 +272,7 @@ exports.cambiarEstado = async (req, res, next) => {
     const estadosMsj = {
       confirmado: { t: 'Pedido confirmado ✅', m: 'Tu pedido #' + pedido.id.slice(0, 8) + ' fue confirmado por el comercio' },
       'en preparación': { t: 'Tu pedido en preparación 👨‍🍳', m: 'El comercio está preparando tu pedido #' + pedido.id.slice(0, 8) },
-      recogido: { t: 'Pedido en camino 🛵', m: 'Tu pedido #' + pedido.id.slice(0, 8) + ' fue recogido y va en camino' },
+      recogido: { t: 'Pedido en camino 🛵', m: 'Tu pedido #' + pedido.id.slice(0, 8) + ' fue recogido por el repartidor' },
       'en camino': { t: 'Tu repartidor va en camino 🛵', m: 'Tu pedido #' + pedido.id.slice(0, 8) + ' está en camino a tu dirección' },
       entregado: { t: 'Pedido entregado 🎉', m: 'Tu pedido #' + pedido.id.slice(0, 8) + ' fue entregado. ¡Disfruta!' },
       cancelado: { t: 'Pedido cancelado ❌', m: 'Tu pedido #' + pedido.id.slice(0, 8) + ' fue cancelado' }
@@ -229,16 +282,16 @@ exports.cambiarEstado = async (req, res, next) => {
       cola.encolar('push-usuario', { userId: pedido.clienteId, title: msj.t, body: msj.m, data: { tipo: 'pedido', pedidoId: pedido.id } });
     }
 
-    if (estado === 'en camino' && updates.domiciliarioId) {
+    // Al confirmarse el pedido, avisar a todos los repartidores para que abran
+    // su panel y lo acepten. El primero que lo acepte se queda con él.
+    if (estado === 'confirmado') {
       const comercio = await repository.findById('Comercios', pedido.comercioId);
-      const nombreComercio = comercio?.nombreNegocio || 'el comercio';
-      const pid = pedido.id;
-      const did = updates.domiciliarioId;
-      cola.encolar('push-usuario', {
-        userId: did,
-        title: 'Pedido aceptado ✅',
-        body: `Tomaste el pedido #${pid.slice(0, 8)} de ${nombreComercio}. Dirígete a recogerlo.`,
-        data: { tipo: 'pedido', pedidoId: pid },
+      const nombreComercio = comercio?.nombreNegocio || 'un comercio';
+      cola.encolar('push-rol', {
+        role: 'domiciliario',
+        title: 'Nuevo pedido disponible 📦',
+        body: `Pedido #${pedido.id.slice(0, 8)} de ${nombreComercio} por $${parseFloat(pedido.total || 0).toLocaleString('es-CO')}. Ábrelo para aceptarlo.`,
+        data: { tipo: 'pedido', pedidoId: pedido.id },
       });
     }
   } catch (error) {
@@ -255,8 +308,8 @@ exports.actualizarUbicacionDomiciliario = async (req, res, next) => {
     }
     const pedido = await repository.findById(SHEET, req.params.id);
     if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
-    if (pedido.domiciliarioId && pedido.domiciliarioId !== req.user.id) {
-      return res.status(403).json({ error: 'Este pedido está asignado a otro domiciliario' });
+    if (!pedido.domiciliarioId || pedido.domiciliarioId !== req.user.id) {
+      return res.status(403).json({ error: 'Primero debes aceptar el pedido para compartir tu ubicación' });
     }
 
     const updates = {
@@ -264,9 +317,6 @@ exports.actualizarUbicacionDomiciliario = async (req, res, next) => {
       domiciliarioLng: String(lng),
       ultimaUbicacion: new Date().toISOString(),
     };
-    if (!pedido.domiciliarioId) {
-      updates.domiciliarioId = req.user.id;
-    }
     await repository.update(SHEET, req.params.id, updates);
     res.json({ message: 'Ubicación actualizada', ultimaUbicacion: updates.ultimaUbicacion });
   } catch (error) {

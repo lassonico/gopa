@@ -735,6 +735,38 @@ class MySQLRepository {
     return { success: true };
   }
 
+  // UPDATE condicional atómico: solo aplica si los campos de `where` coinciden.
+  // '' / null => "vacío" (IS NULL OR = ''). Devuelve true si actualizó una fila.
+  // Se usa para que "el primero que toma el pedido, gana".
+  async compareAndSet(table, id, where, data) {
+    assertIdent(table, 'tabla');
+    const pool = await this._getPool();
+    const clean = this._toMySQLValue(table, data);
+    const known = await this._knownColumns(pool, table);
+    const keys = known ? Object.keys(clean).filter(k => known.has(k)) : Object.keys(clean);
+    if (keys.length === 0) throw new Error('No hay campos para actualizar');
+    keys.forEach(k => assertIdent(k, 'columna'));
+    const setValues = keys.map(k => this._bindValue(known && known.get(k), clean[k]));
+    const conds = [];
+    const condValues = [];
+    for (const [field, expected] of Object.entries(where || {})) {
+      assertIdent(field, 'columna');
+      if (expected === '' || expected === null || expected === undefined) {
+        conds.push(`(\`${field}\` IS NULL OR \`${field}\` = '')`);
+      } else {
+        conds.push(`\`${field}\` = ?`);
+        condValues.push(expected);
+      }
+    }
+    const setClause = keys.map(k => `\`${k}\` = ?`).join(', ');
+    const whereClause = conds.length ? ' AND ' + conds.join(' AND ') : '';
+    const [result] = await pool.execute(
+      `UPDATE \`${table}\` SET ${setClause} WHERE id = ?${whereClause}`,
+      [...setValues, id, ...condValues]
+    );
+    return result.affectedRows > 0;
+  }
+
   async delete(table, id) {
     assertIdent(table, 'tabla');
     const pool = await this._getPool();

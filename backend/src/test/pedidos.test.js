@@ -392,26 +392,58 @@ describe('Pedidos - cambios de estado', () => {
     expect(pedido.estado).toBe('confirmado');
   });
 
-  it('domiciliario sí puede marcar como entregado', async () => {
+  it('domiciliario sí puede marcar como entregado un pedido que aceptó', async () => {
     const app = buildApp();
-    await seedPedido();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-entregado-${Date.now()}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5',
+      estado: 'en camino', domiciliarioId: 'test-user-id',
+    });
     const res = await request(app)
-      .put('/api/pedidos/pd-estado/estado')
+      .put(`/api/pedidos/${id}/estado`)
       .set('Authorization', `Bearer ${global.generateDomiciliarioToken()}`)
       .send({ estado: 'entregado' });
     expect(res.status).toBe(200);
     expect(res.body.message).toContain('entregado');
 
-    const repo = (await import('../repositories/index.js')).default;
-    const pedido = await repo.findById('Pedidos', 'pd-estado');
+    const pedido = await repo.findById('Pedidos', id);
     expect(pedido.estado).toBe('entregado');
     expect(pedido.fechaEntrega).toBeTruthy();
+  });
+
+  it('comercio no puede marcar un pedido como recogido (solo el repartidor)', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-recogido-com-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'comercio-123', total: '5', estado: 'en preparación' });
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ estado: 'recogido' });
+    expect(res.status).toBe(403);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('en preparación');
+  });
+
+  it('domiciliario no puede cambiar estado sin aceptar el pedido (403)', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-sin-aceptar-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5', estado: 'confirmado' });
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateDomiciliarioToken()}`)
+      .send({ estado: 'recogido' });
+    expect(res.status).toBe(403);
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('confirmado');
   });
 
   it('marcar como entregado con pago en efectivo completa el pago', async () => {
     const app = buildApp();
     const repo = (await import('../repositories/index.js')).default;
-    await repo.create('Pedidos', { id: 'pd-cash', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'pendiente', metodoPago: 'efectivo' });
+    await repo.create('Pedidos', { id: 'pd-cash', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'en camino', domiciliarioId: 'test-user-id', metodoPago: 'efectivo' });
 
     const res = await request(app)
       .put('/api/pedidos/pd-cash/estado')
@@ -426,7 +458,7 @@ describe('Pedidos - cambios de estado', () => {
   it('marcar como entregado con pago PSE no altera pagoEstado', async () => {
     const app = buildApp();
     const repo = (await import('../repositories/index.js')).default;
-    await repo.create('Pedidos', { id: 'pd-pse', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'pendiente', metodoPago: 'pse', pagoEstado: 'pendiente' });
+    await repo.create('Pedidos', { id: 'pd-pse', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'en camino', domiciliarioId: 'test-user-id', metodoPago: 'pse', pagoEstado: 'pendiente' });
 
     const res = await request(app)
       .put('/api/pedidos/pd-pse/estado')
@@ -515,21 +547,79 @@ describe('Pedidos - ubicación del domiciliario (seguimiento)', () => {
     expect(pedido.ultimaUbicacion).toBeTruthy();
   });
 
-  it('domiciliario puede reportar ubicación y quedar autoasignado en pedido libre', async () => {
+  it('no permite reportar ubicación si el repartidor no aceptó el pedido (403)', async () => {
     const app = buildApp();
     const repo = (await import('../repositories/index.js')).default;
     await repo.create('Pedidos', {
       id: 'pd-libre', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000',
-      estado: 'en camino',
+      estado: 'confirmado',
     });
     const token = global.generateTestToken({ rol: 'domiciliario', id: 'dom-888' });
     const res = await request(app)
       .put('/api/pedidos/pd-libre/ubicacion')
       .set('Authorization', `Bearer ${token}`)
       .send({ lat: '2.93', lng: '-75.28' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
 
     const pedido = await repo.findById('Pedidos', 'pd-libre');
-    expect(pedido.domiciliarioId).toBe('dom-888');
+    expect(pedido.domiciliarioId || '').toBe('');
+  });
+});
+
+describe('Pedidos - aceptación por repartidor', () => {
+  it('el primero que acepta el pedido se queda con él; el segundo recibe 409', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-aceptar-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'confirmado' });
+
+    const t1 = global.generateTestToken({ rol: 'domiciliario', id: 'dom-1' });
+    const t2 = global.generateTestToken({ rol: 'domiciliario', id: 'dom-2' });
+
+    const r1 = await request(app).put(`/api/pedidos/${id}/aceptar`).set('Authorization', `Bearer ${t1}`);
+    expect(r1.status).toBe(200);
+    const r2 = await request(app).put(`/api/pedidos/${id}/aceptar`).set('Authorization', `Bearer ${t2}`);
+    expect(r2.status).toBe(409);
+
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.domiciliarioId).toBe('dom-1');
+  });
+
+  it('el repartidor asignado recorre recogido → en camino → entregado', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-flujo-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'confirmado' });
+
+    const token = global.generateTestToken({ rol: 'domiciliario', id: 'dom-1' });
+    const aceptado = await request(app).put(`/api/pedidos/${id}/aceptar`).set('Authorization', `Bearer ${token}`);
+    expect(aceptado.status).toBe(200);
+
+    for (const estado of ['recogido', 'en camino', 'entregado']) {
+      const r = await request(app)
+        .put(`/api/pedidos/${id}/estado`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ estado });
+      expect(r.status).toBe(200);
+    }
+
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('entregado');
+  });
+
+  it('otro repartidor no puede cambiar el estado del pedido aceptado por dom-1 (403)', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-ajeno-${Date.now()}`;
+    await repo.create('Pedidos', {
+      id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000',
+      estado: 'confirmado', domiciliarioId: 'dom-1',
+    });
+    const token = global.generateTestToken({ rol: 'domiciliario', id: 'dom-2' });
+    const r = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ estado: 'recogido' });
+    expect(r.status).toBe(403);
   });
 });

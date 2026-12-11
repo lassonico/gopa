@@ -113,6 +113,27 @@ class JsonFileRepository {
     return { success: true };
   }
 
+  // Actualiza solo si los campos de `where` coinciden (comparación + escritura
+  // síncrona: sirve para que "el primero que toma, gana"). Devuelve true si
+  // aplicó el cambio, false si otro ya lo tomó / no coincide.
+  async compareAndSet(sheetName, id, where, changes) {
+    const data = this._read(sheetName);
+    const index = data.findIndex(item => item.id === id);
+    if (index === -1) return false;
+    const item = data[index];
+    for (const [field, expected] of Object.entries(where || {})) {
+      const actual = item[field];
+      if (expected === '' || expected === null || expected === undefined) {
+        if (actual) return false;
+      } else if (actual !== expected) {
+        return false;
+      }
+    }
+    data[index] = { ...item, ...changes };
+    this._write(sheetName, data);
+    return true;
+  }
+
   async delete(sheetName, id) {
     const data = this._read(sheetName);
     const index = data.findIndex(item => item.id === id);

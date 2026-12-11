@@ -7,7 +7,6 @@ const ACTION_LABELS = {
   confirmado: { label: '✅ Confirmar', color: '#166534', confirmMsg: 'confirmar', confirmColor: '#166534' },
   cancelado: { label: '❌ Cancelar', color: '#991b1b', confirmMsg: 'cancelar', confirmColor: '#991b1b' },
   'en preparación': { label: '👨‍🍳 Preparar', color: '#e68457', confirmMsg: 'marcar como "en preparación"', confirmColor: '#e68457' },
-  recogido: { label: '📦 Recogido', color: '#5E244E', confirmMsg: 'marcar como "recogido"', confirmColor: '#5E244E' },
 };
 
 export default function Pedidos() {
@@ -80,7 +79,7 @@ export default function Pedidos() {
               <ActionBtn label="❌ Cancelar" color="#991b1b" onClick={() => setModal({ id: p.id, estado: 'cancelado' })} />
             </>}
             {p.estado === 'confirmado' && <ActionBtn label="👨‍🍳 Preparar" color="#e68457" onClick={() => setModal({ id: p.id, estado: 'en preparación' })} />}
-            {p.estado === 'en preparación' && <ActionBtn label="📦 Recogido" color="#5E244E" onClick={() => setModal({ id: p.id, estado: 'recogido' })} />}
+            {p.estado === 'en preparación' && <span style={{ fontSize: 12, color: '#e68457', fontWeight: 600, alignSelf: 'center' }}>Esperando repartidor 🛵</span>}
           </div>
         </div>
       ))}

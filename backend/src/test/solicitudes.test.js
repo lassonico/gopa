@@ -225,4 +225,98 @@ describe('Solicitudes - aprobación/rechazo (admin)', () => {
     const comercios = await repo.findAll('Comercios');
     expect(comercios.filter(c => c.nombreNegocio === nombreUnico).length).toBe(0);
   });
+
+  it('no permite aprobar dos veces la misma solicitud', async () => {
+    const app = buildApp();
+    const id = await crearSolicitudComercio(app);
+    const auth = `Bearer ${global.generateAdminToken()}`;
+
+    const first = await request(app).put(`/api/solicitudes/${id}/aprobar`).set('Authorization', auth);
+    expect(first.status).toBe(200);
+
+    const second = await request(app).put(`/api/solicitudes/${id}/aprobar`).set('Authorization', auth);
+    expect(second.status).toBe(400);
+
+    const repo = (await import('../repositories/index.js')).default;
+    const comercios = await repo.findAll('Comercios');
+    expect(comercios.filter(c => c.nombreNegocio === nombreUnico).length).toBe(1);
+  });
+
+  it('no permite rechazar una solicitud ya aprobada', async () => {
+    const app = buildApp();
+    const id = await crearSolicitudComercio(app);
+    const auth = `Bearer ${global.generateAdminToken()}`;
+
+    const ok = await request(app).put(`/api/solicitudes/${id}/aprobar`).set('Authorization', auth);
+    expect(ok.status).toBe(200);
+
+    const res = await request(app).put(`/api/solicitudes/${id}/rechazar`).set('Authorization', auth);
+    expect(res.status).toBe(400);
+  });
+
+  it('revierte a pendiente si el correo ya pertenece a un comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const email = `dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.com`;
+
+    await repo.create('Comercios', {
+      id: `com-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      nombreNegocio: 'Existente', email, estado: 'aprobado', activo: 'true',
+    });
+    const id = `sol-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    await repo.create('Solicitudes', {
+      id, tipo: 'registro_comercio', usuarioId: '', usuarioNombre: 'X',
+      datos: JSON.stringify({ nombreNegocio: 'Duplicado', email }),
+      estado: 'pendiente', fecha: new Date().toISOString(),
+    });
+
+    const res = await request(app)
+      .put(`/api/solicitudes/${id}/aprobar`)
+      .set('Authorization', `Bearer ${global.generateAdminToken()}`);
+    expect(res.status).toBe(409);
+
+    const solicitud = (await repo.findAll('Solicitudes')).find(s => s.id === id);
+    expect(solicitud.estado).toBe('pendiente');
+  });
+});
+
+describe('Solicitudes - protección contra duplicados (público)', () => {
+  const base = {
+    nombrePropietario: 'Duplicado',
+    telefono: '3200000000',
+    direccion: 'Calle 9 #9-9',
+  };
+
+  it('rechaza 409 si ya hay una solicitud pendiente con el mismo correo', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const email = `pend-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.com`;
+    const pruebaSms = await contactoVerificado(repo, email, '3200000000');
+
+    const first = await request(app)
+      .post('/api/solicitudes/registro-comercio')
+      .send({ ...base, nombreNegocio: 'Uno', email, pruebaSms });
+    expect(first.status).toBe(201);
+
+    const second = await request(app)
+      .post('/api/solicitudes/registro-comercio')
+      .send({ ...base, nombreNegocio: 'Dos', email, pruebaSms });
+    expect(second.status).toBe(409);
+  });
+
+  it('rechaza 409 si el correo ya pertenece a un comercio', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const email = `com-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.com`;
+    await repo.create('Comercios', {
+      id: `com-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      nombreNegocio: 'YaExiste', email, estado: 'aprobado', activo: 'true',
+    });
+    const pruebaSms = await contactoVerificado(repo, email, '3200000000');
+
+    const res = await request(app)
+      .post('/api/solicitudes/registro-comercio')
+      .send({ ...base, nombreNegocio: 'Nuevo', email, pruebaSms });
+    expect(res.status).toBe(409);
+  });
 });

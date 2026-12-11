@@ -72,7 +72,7 @@ describe('Servicios - registro de proveedor (público, aprueba el admin)', () =>
 });
 
 describe('Servicios - consultas', () => {
-  it('GET / excluye servicios pendientes', async () => {
+  it('GET / excluye servicios pendientes y rechazados', async () => {
     const app = buildApp();
     const repo = (await import('../repositories/index.js')).default;
     await repo.create('Servicios', {
@@ -83,12 +83,17 @@ describe('Servicios - consultas', () => {
       id: 's-pendiente', nombre: 'Oculto', servicio: 'Y', activo: 'true',
       estado: 'pendiente',
     });
+    await repo.create('Servicios', {
+      id: 's-rechazado', nombre: 'Rechazado', servicio: 'Z', activo: 'true',
+      estado: 'rechazado',
+    });
 
     const res = await request(app).get('/api/servicios');
     expect(res.status).toBe(200);
     const nombres = res.body.map(s => s.nombre);
     expect(nombres).toContain('Visibles');
     expect(nombres).not.toContain('Oculto');
+    expect(nombres).not.toContain('Rechazado');
   });
 
   it('GET /:id devuelve 404 si no existe', async () => {

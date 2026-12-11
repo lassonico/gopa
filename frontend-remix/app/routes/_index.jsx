@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { json } from '@remix-run/node';
-import { useLoaderData } from '@remix-run/react';
+import { useLoaderData, useNavigate } from '@remix-run/react';
 import { useAuth } from '../contexts/AuthContext';
+import { mandados } from '../services/api';
 import { apiGetSafe, asArray } from '../lib/api.server';
 import { absoluteUrl, DEFAULT_DESCRIPTION, organizationJsonLd, websiteJsonLd } from '../lib/seo';
 import { esCiudadNeiva } from '../utils/formatTiempo';
@@ -62,12 +63,61 @@ export const meta = ({ data }) => {
   ];
 };
 
+function BannerCard({ promo, onSelect, tabIndex = 0, ariaHidden = false }) {
+  const interactive = !!(promo.comercioId || promo.link);
+  return (
+    <div
+      className="banner-card"
+      role={interactive ? 'link' : undefined}
+      tabIndex={interactive ? tabIndex : undefined}
+      aria-label={promo.titulo}
+      aria-hidden={ariaHidden}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (!interactive) return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onSelect();
+      }}
+      style={{
+        borderRadius: 16, overflow: 'hidden', minHeight: 200, position: 'relative', display: 'flex',
+        background: promo.imagen
+          ? `url(${promo.imagen}) center/cover no-repeat`
+          : 'linear-gradient(135deg, #aa1c41, #e68457)',
+        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+        cursor: interactive ? 'pointer' : 'default',
+      }}
+    >
+      <div style={{ padding: 20, color: '#fff', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <span style={{
+          background: '#ffe8b4', color: '#5e244e', fontSize: 10, fontWeight: 700,
+          padding: '4px 8px', borderRadius: 9999, textTransform: 'uppercase', letterSpacing: '0.05em', alignSelf: 'flex-start',
+        }}>
+          {promo.tipo === 'banner' ? 'Anuncio' : 'Oferta Especial'}
+        </span>
+        <p style={{ fontSize: 20, fontWeight: 600, marginTop: 8, marginBottom: 0, lineHeight: 1.2 }}>{promo.titulo}</p>
+        <p style={{ fontSize: 13, opacity: 0.9, marginTop: 4, marginBottom: 0 }}>{promo.descripcion}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Index() {
   const { comercios, categorias, promociones } = useLoaderData();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [headerScrolled, setHeaderScrolled] = useState(false);
   const headerScrolledRef = useRef(false);
   const [mounted, setMounted] = useState(false);
+  const [mandadoModal, setMandadoModal] = useState(false);
+  const [mandadoDireccion, setMandadoDireccion] = useState('');
+  const [mandadoUbicacion, setMandadoUbicacion] = useState(null);
+  const [mandadoEnviando, setMandadoEnviando] = useState(false);
+  const [mandadoGeo, setMandadoGeo] = useState({ obteniendo: false, error: null });
+  const [mandadoExito, setMandadoExito] = useState('');
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [carouselPausado, setCarouselPausado] = useState(false);
+  const touchStartX = useRef(null);
 
   useEffect(() => {
     setMounted(true);
@@ -95,6 +145,74 @@ export default function Index() {
     };
   }, []);
 
+  const cerrarMandado = () => {
+    setMandadoModal(false);
+    setMandadoDireccion('');
+    setMandadoUbicacion(null);
+    setMandadoExito('');
+    setMandadoGeo({ obteniendo: false, error: null });
+  };
+
+  useEffect(() => {
+    if (!mandadoModal) return;
+    const onKey = (e) => { if (e.key === 'Escape') cerrarMandado(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mandadoModal]);
+
+  const enviarPosicionMandado = () => {
+    if (!navigator.geolocation) {
+      setMandadoGeo({ obteniendo: false, error: 'Tu navegador no soporta el envío de ubicación.' });
+      return;
+    }
+    setMandadoGeo({ obteniendo: true, error: null });
+    navigator.geolocation.getCurrentPosition(pos => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      setMandadoUbicacion({ lat, lng, enlace: `https://maps.google.com/?q=${lat},${lng}` });
+      setMandadoGeo({ obteniendo: false, error: null });
+    }, () => {
+      setMandadoGeo({ obteniendo: false, error: 'No se pudo obtener tu ubicación. Activa el GPS y permite el acceso a la ubicación.' });
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  };
+
+  const solicitarMandado = async () => {
+    const tieneDireccion = mandadoDireccion.trim().length > 0;
+    const tieneUbicacion = !!mandadoUbicacion;
+    if (!tieneDireccion && !tieneUbicacion) {
+      setMandadoExito('');
+      setMandadoGeo({ obteniendo: false, error: 'Indica una dirección o comparte tu ubicación actual.' });
+      return;
+    }
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const telefonoVerificado = String(user?.telefonoVerificado) === '1' || String(user?.telefonoVerificado) === 'true';
+    if (!telefonoVerificado) {
+      setMandadoExito('');
+      setMandadoGeo({ obteniendo: false, error: 'Debes verificar tu número de celular para solicitar un mensajero. Ve a tu perfil.' });
+      return;
+    }
+    setMandadoEnviando(true);
+    try {
+      await mandados.create({
+        direccion: mandadoDireccion.trim(),
+        lat: mandadoUbicacion ? String(mandadoUbicacion.lat) : '',
+        lng: mandadoUbicacion ? String(mandadoUbicacion.lng) : '',
+        enlace: mandadoUbicacion ? mandadoUbicacion.enlace : '',
+      });
+      setMandadoGeo({ obteniendo: false, error: null });
+      setMandadoExito('¡Listo! Tu solicitud llegó a los mensajeros. 💨');
+      setTimeout(cerrarMandado, 2200);
+    } catch (err) {
+      setMandadoExito('');
+      setMandadoGeo({ obteniendo: false, error: err.response?.data?.error || 'No se pudo enviar la solicitud. Intenta de nuevo.' });
+    } finally {
+      setMandadoEnviando(false);
+    }
+  };
+
   const banners = promociones
     .filter((p) => p.tipo === 'banner' && p.activo === 'true')
     .map((p) => ({ ...p, imagen: fixImage(p.imagen) }));
@@ -102,6 +220,33 @@ export default function Index() {
   const populares = comercios
     .filter((c) => !esCiudadNeiva(c.ciudad) && !esComercioTienda(c, categorias))
     .slice(0, 12);
+
+  useEffect(() => {
+    if (banners.length <= 1 || carouselPausado) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const interval = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % banners.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [banners.length, carouselPausado]);
+
+  const goToSlide = (index) => setCurrentSlide(index);
+  const handleTouchStart = (e) => { touchStartX.current = e.touches[0].clientX; };
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current === null || banners.length <= 1) return;
+    const diff = e.changedTouches[0].clientX - touchStartX.current;
+    if (Math.abs(diff) > 40) {
+      setCurrentSlide((prev) => (prev + (diff < 0 ? 1 : -1) + banners.length) % banners.length);
+    }
+    touchStartX.current = null;
+  };
+  const seleccionarBanner = (promo) => {
+    if (promo.comercioId) navigate(`/comercios/${promo.comercioId}`);
+    else if (promo.link) {
+      const url = promo.link.startsWith('http') ? promo.link : 'https://' + promo.link;
+      if (url && !url.includes('/api')) window.location.href = url;
+    }
+  };
 
   return (
     <div className="app-page" style={{ fontFamily: "'Poppins', sans-serif", background: '#f8f9fa' }}>
@@ -128,15 +273,13 @@ export default function Index() {
               placeholder="¿Qué quieres pedir hoy?"
               aria-label="Buscar productos y comercios"
               style={{
-                width: '100%', padding: '12px 16px 12px 48px', borderRadius: 9999,
-                background: '#fff', color: '#374151', fontSize: 14, border: '1px solid transparent',
-                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)',
+                width: '100%', padding: '12px 16px 12px 48px', borderRadius: 9999, fontSize: 14,
               }}
             />
-            <svg aria-hidden="true" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#aa1c41' }} xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
-            <div style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: '#ffe8b4', padding: 8, borderRadius: '50%', cursor: 'pointer' }}>
-              <svg style={{ color: '#5e244e', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></svg>
-            </div>
+            <svg aria-hidden="true" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#ffe8b4' }} xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
+            <button type="submit" aria-label="Buscar" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: '#ffe8b4', padding: 8, borderRadius: '50%', cursor: 'pointer', border: 'none', display: 'flex' }}>
+              <svg style={{ color: '#5e244e', display: 'block' }} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
+            </button>
           </form>
         </div>
       </header>
@@ -145,30 +288,70 @@ export default function Index() {
         <div className="home-layout">
           <div className="home-sections">
             {banners.length > 0 && (
-              <section className="home-banner-stack" aria-label="Promociones destacadas">
-                {banners.map((promo) => (
-                  <article
-                    key={promo.id}
-                    className="banner-card"
+              <section
+                className="home-carousel"
+                aria-roledescription="carrusel"
+                aria-label="Promociones destacadas"
+                style={{ position: 'relative' }}
+                onMouseEnter={() => setCarouselPausado(true)}
+                onMouseLeave={() => setCarouselPausado(false)}
+                onFocus={() => setCarouselPausado(true)}
+                onBlur={() => setCarouselPausado(false)}
+              >
+                <div
+                  style={{ overflow: 'hidden', borderRadius: 16 }}
+                  onTouchStart={handleTouchStart}
+                  onTouchEnd={handleTouchEnd}
+                >
+                  <div
                     style={{
-                      borderRadius: 16, overflow: 'hidden', minHeight: 200, position: 'relative', display: 'flex',
-                      background: promo.imagen
-                        ? `url(${promo.imagen}) center/cover no-repeat`
-                        : 'linear-gradient(135deg, #aa1c41, #e68457)',
-                      boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+                      display: 'flex',
+                      transition: 'transform 0.5s ease-out',
+                      transform: `translateX(-${currentSlide * 100}%)`,
                     }}
                   >
-                    <div style={{ padding: 20, color: '#fff', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                      <span style={{
-                        background: '#ffe8b4', color: '#5e244e', fontSize: 10, fontWeight: 700,
-                        padding: '4px 8px', borderRadius: 9999, textTransform: 'uppercase', letterSpacing: '0.05em', alignSelf: 'flex-start',
-                      }}>
-                        {promo.tipo === 'banner' ? 'Anuncio' : 'Oferta Especial'}
-                      </span>
-                      <h2 style={{ fontSize: 20, fontWeight: 600, marginTop: 8, marginBottom: 0, lineHeight: 1.2 }}>{promo.titulo}</h2>
-                      <p style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>{promo.descripcion}</p>
-                    </div>
-                  </article>
+                    {banners.map((promo, bi) => (
+                      <div key={promo.id} style={{ flex: '0 0 100%', minWidth: '100%' }} aria-hidden={bi !== currentSlide}>
+                        <BannerCard
+                          promo={promo}
+                          onSelect={() => seleccionarBanner(promo)}
+                          tabIndex={bi === currentSlide ? 0 : -1}
+                          ariaHidden={bi !== currentSlide}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {banners.length > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 12, paddingBottom: 8 }}>
+                    {banners.map((_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => goToSlide(i)}
+                        style={{
+                          minWidth: 24, minHeight: 24, padding: 8, borderRadius: 8,
+                          background: 'none', border: 'none', cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        }}
+                        aria-label={`Ir al banner ${i + 1}`}
+                      >
+                        <span style={{
+                          display: 'block', width: i === currentSlide ? 24 : 8, height: 8, borderRadius: 4,
+                          background: i === currentSlide ? '#5e244e' : '#d1d5db',
+                          transition: 'all 0.3s ease',
+                        }} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {banners.length > 0 && (
+              <section className="home-banner-stack" aria-label="Promociones destacadas">
+                {banners.map((promo) => (
+                  <BannerCard key={promo.id} promo={promo} onSelect={() => seleccionarBanner(promo)} />
                 ))}
               </section>
             )}
@@ -191,6 +374,20 @@ export default function Index() {
                     <span style={{ fontSize: 12, fontWeight: 500, color: '#374151' }}>{cat.label}</span>
                   </a>
                 ))}
+                <button
+                  onClick={() => setMandadoModal(true)}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}
+                >
+                  <div style={{
+                    width: 70, height: 70, borderRadius: 16, background: '#fff',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
+                    border: '1px solid transparent', transition: 'all 0.2s',
+                  }}>
+                    <img src="/icons/solicitar.gif" alt="Mandados express" style={{ width: 40, height: 40, objectFit: 'contain' }} />
+                  </div>
+                  <span style={{ fontSize: 12, fontWeight: 500, color: '#374151' }}>Mandados express</span>
+                </button>
               </div>
             </section>
 
@@ -214,6 +411,100 @@ export default function Index() {
           </div>
         </div>
       </main>
+
+      {mandadoModal && (
+        <div
+          onClick={cerrarMandado}
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+          }}>
+          <div role="dialog" aria-modal="true" aria-label="Solicitar mensajero"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff', borderRadius: 18, padding: 24, maxWidth: 420, width: '100%',
+              maxHeight: '90vh', overflow: 'auto', boxShadow: '0 25px 60px rgba(0,0,0,0.35)',
+            }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 18, color: '#5e244e' }}>🚴 Solicitar mensajero</h3>
+              <button onClick={cerrarMandado} disabled={mandadoEnviando} aria-label="Cerrar"
+                style={{ border: 'none', background: 'none', fontSize: 18, color: '#6b7280', cursor: 'pointer', minWidth: 32, minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                ✕
+              </button>
+            </div>
+            <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px', lineHeight: 1.5 }}>
+              Solicita un mensajero para que haga diligencias por ti en Palermo. Acuerda la tarifa con él.
+            </p>
+
+            <label htmlFor="mandado-direccion" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
+              Dirección opcional
+            </label>
+            <input
+              id="mandado-direccion"
+              value={mandadoDireccion}
+              onChange={e => { setMandadoDireccion(e.target.value); setMandadoGeo(g => ({ ...g, error: null })); }}
+              placeholder="¿A dónde te llegamos? (barrio, puntos de referencia)"
+              style={{ width: '100%', padding: 12, border: '2px solid #e5e7eb', borderRadius: 10, boxSizing: 'border-box', fontSize: 14 }}
+            />
+
+            {!mandadoUbicacion ? (
+              <button onClick={enviarPosicionMandado} disabled={mandadoGeo.obteniendo} className="btn btn-secondary"
+                style={{ width: '100%', marginTop: 8 }}>
+                {mandadoGeo.obteniendo ? '⏳ Obteniendo tu ubicación…' : '📍 Enviar posición actual'}
+              </button>
+            ) : (
+              <div style={{
+                marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                background: '#FFF5FB', border: '2px solid #5e244e', borderRadius: 10, padding: '8px 12px',
+              }}>
+                <span style={{ fontSize: 13, color: '#5e244e', fontWeight: 600 }}>📍 Posición enviada</span>
+                <a href={mandadoUbicacion.enlace} target="_blank" rel="noreferrer"
+                  style={{ fontSize: 12, color: '#e68457', fontWeight: 600 }}>
+                  Ver mapa ↗
+                </a>
+              </div>
+            )}
+            {mandadoGeo.error && (
+              <p role="alert" style={{ fontSize: 12, color: '#B91C1C', margin: '8px 0 0' }}>{mandadoGeo.error}</p>
+            )}
+
+            {mandadoExito && (
+              <div role="status" style={{ marginTop: 12, background: '#DCFCE7', color: '#166534', padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 600 }}>
+                {mandadoExito}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', marginTop: 20 }}>
+              <button
+                onClick={cerrarMandado}
+                disabled={mandadoEnviando}
+                style={{
+                  flex: '0 0 auto', padding: '10px 16px', fontSize: 14, fontWeight: 600,
+                  color: '#6b7280', background: 'transparent',
+                  border: '1px solid #e5e7eb', borderRadius: 10,
+                  cursor: mandadoEnviando ? 'not-allowed' : 'pointer',
+                }}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={solicitarMandado}
+                disabled={mandadoEnviando}
+                style={{
+                  flex: 1, padding: '13px 24px', fontSize: 16, fontWeight: 700,
+                  color: 'var(--btn-gradient-text)', background: 'var(--btn-gradient)',
+                  border: 'none', borderRadius: 10,
+                  cursor: mandadoEnviando ? 'not-allowed' : 'pointer',
+                  opacity: mandadoEnviando ? 0.7 : 1,
+                  boxShadow: '0 4px 14px rgba(94,36,78,0.22)',
+                }}
+              >
+                {mandadoEnviando ? 'Enviando…' : 'Solicitar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

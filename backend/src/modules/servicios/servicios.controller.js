@@ -6,7 +6,7 @@ const SHEET = 'Servicios';
 exports.getAll = async (req, res, next) => {
   try {
     const servicios = await repository.findAll(SHEET);
-    res.json(servicios.filter(s => s.activo !== 'false' && s.estado !== 'pendiente'));
+    res.json(servicios.filter(s => s.activo !== 'false' && s.estado !== 'pendiente' && s.estado !== 'rechazado'));
   } catch (error) {
     next(error);
   }
@@ -25,7 +25,7 @@ exports.getById = async (req, res, next) => {
   try {
     const servicio = await repository.findById(SHEET, req.params.id);
     if (!servicio) return res.status(404).json({ error: 'Servicio no encontrado' });
-    if (servicio.activo === 'false' || servicio.estado === 'pendiente') {
+    if (servicio.activo === 'false' || servicio.estado === 'pendiente' || servicio.estado === 'rechazado') {
       return res.status(404).json({ error: 'Servicio no encontrado' });
     }
     res.json(servicio);

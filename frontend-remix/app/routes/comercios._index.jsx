@@ -8,9 +8,22 @@ import ComercioCard from '../components/ComercioCard';
 import { esCiudadNeiva } from '../utils/formatTiempo';
 import { esComercioTienda, subsConsumo, coincideSubLista } from '../utils/tiendas';
 
+const normalizar = (str = '') =>
+  String(str).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+function puntuar(q, comercio) {
+  const nombre = normalizar(comercio.nombreNegocio);
+  const extra = normalizar(`${comercio.categoria || ''} ${comercio.descripcion || ''}`);
+  if (nombre.startsWith(q)) return 8;
+  if (nombre.includes(q)) return 6;
+  if (extra.includes(q)) return 3;
+  return 0;
+}
+
 export async function loader({ request }) {
   const url = new URL(request.url);
   const catFilter = url.searchParams.get('categoria');
+  const q = (url.searchParams.get('q') || '').trim();
   const [comercios, categorias] = await Promise.all([
     apiGetSafe('/comercios'),
     apiGetSafe('/categorias'),
@@ -37,6 +50,7 @@ export async function loader({ request }) {
     subs,
     subActiva,
     catFilter,
+    q,
   });
 }
 
@@ -61,7 +75,7 @@ export const meta = ({ data }) => {
 };
 
 export default function Comercios() {
-  const { list, cats, subs, subActiva: initialSub, catFilter } = useLoaderData();
+  const { list, cats, subs, subActiva: initialSub, catFilter, q } = useLoaderData();
   const [subActiva, setSubActiva] = useState(initialSub);
 
   const base = list.filter((c) => !esCiudadNeiva(c.ciudad) && !esComercioTienda(c, cats));
@@ -73,37 +87,59 @@ export default function Comercios() {
         : base
       : base.filter((c) => coincideSubLista(subs, c.categoria) === subActiva);
 
+  const qNorm = normalizar(q);
+  const buscando = qNorm.length > 0;
+  const busqueda = buscando
+    ? list
+        .map((c, i) => ({ c, i, score: puntuar(qNorm, c) }))
+        .filter(({ c, score }) => score > 0 && !esCiudadNeiva(c.ciudad))
+        .sort((a, b) => b.score - a.score || a.i - b.i)
+        .map(({ c }) => c)
+    : null;
+  const visibles = buscando ? busqueda : filtered;
+
   return (
     <SecondaryPage title="Consumo">
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
-        {['Todas', ...subs.map((s) => s.nombre)].map((nombre) => {
-          const activa = subActiva === nombre;
-          const sub = subs.find((s) => s.nombre === nombre);
-          return (
-            <button
-              key={nombre}
-              onClick={() => setSubActiva(nombre)}
-              style={{
-                background: activa ? '#5E244E' : 'var(--white)', padding: '8px 16px', borderRadius: 20,
-                boxShadow: 'var(--shadow)', whiteSpace: 'nowrap', fontSize: 14, fontWeight: 500,
-                border: 'none', cursor: 'pointer', minHeight: 40,
-                color: activa ? '#fff' : 'var(--gray-800)',
-              }}
-            >
-              {sub ? `${sub.icono} ` : ''}{nombre}
-            </button>
-          );
-        })}
-      </div>
+      {buscando ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+          <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--gray-800)', margin: 0 }}>
+            {visibles.length} resultado{visibles.length === 1 ? '' : 's'} para “{q}”
+          </p>
+          <a href="/comercios" style={{ fontSize: 13, fontWeight: 600, color: '#e68457', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+            Limpiar
+          </a>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+          {['Todas', ...subs.map((s) => s.nombre)].map((nombre) => {
+            const activa = subActiva === nombre;
+            const sub = subs.find((s) => s.nombre === nombre);
+            return (
+              <button
+                key={nombre}
+                onClick={() => setSubActiva(nombre)}
+                style={{
+                  background: activa ? '#5E244E' : 'var(--white)', padding: '8px 16px', borderRadius: 20,
+                  boxShadow: 'var(--shadow)', whiteSpace: 'nowrap', fontSize: 14, fontWeight: 500,
+                  border: 'none', cursor: 'pointer', minHeight: 40,
+                  color: activa ? '#fff' : 'var(--gray-800)',
+                }}
+              >
+                {sub ? `${sub.icono} ` : ''}{nombre}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {filtered.length === 0 ? (
+      {visibles.length === 0 ? (
         <div className="empty-state">
-          <h3>No hay comercios</h3>
-          <p>Pronto tendremos nuevos comercios disponibles</p>
+          <h3>{buscando ? 'Sin resultados' : 'No hay comercios'}</h3>
+          <p>{buscando ? `No encontramos comercios para “${q}”. Prueba con otra palabra.` : 'Pronto tendremos nuevos comercios disponibles'}</p>
         </div>
       ) : (
         <div className="card-grid">
-          {filtered.map((com) => <ComercioCard key={com.id} com={com} />)}
+          {visibles.map((com) => <ComercioCard key={com.id} com={com} />)}
         </div>
       )}
 

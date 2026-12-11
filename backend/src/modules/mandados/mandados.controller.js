@@ -79,11 +79,15 @@ exports.tomar = async (req, res, next) => {
     if (mandado.estado !== 'solicitado') {
       return res.status(400).json({ error: `La diligencia ya está ${mandado.estado}` });
     }
-    await repository.update(SHEET, mandado.id, {
+    // Asignación atómica: el primero que la toma se queda con ella.
+    const tomado = await repository.compareAndSet(SHEET, mandado.id, { estado: 'solicitado' }, {
       estado: 'tomado',
       domiciliarioId: req.user.id,
       domiciliarioNombre: req.user.nombre || ''
     });
+    if (!tomado) {
+      return res.status(409).json({ error: 'Otro repartidor tomó la diligencia primero' });
+    }
     cola.encolar('push-usuario', {
       userId: mandado.clienteId, title: 'Mensajero en camino 🚴',
       body: `${req.user.nombre || 'Un domiciliario'} tomó tu mandado y va en camino.`,

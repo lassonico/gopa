@@ -5,6 +5,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import Loader from '../components/Loader';
 
 const ACTION_MAP = {
+  recogido: { msg: 'marcar como "recogido" (ya tengo el pedido)', color: '#e68457', label: '📦 Pedido recogido' },
   'en camino': { msg: 'marcar como "en camino" y salir a entregar', color: '#5E244E', label: '🛵 Ir a entregar' },
   entregado: { msg: 'marcar como "entregado"', color: '#166534', label: '✅ Entregado' },
 };
@@ -19,10 +20,11 @@ export default function Dashboard() {
   const [modal, setModal] = useState(null);
   const [pos, setPos] = useState(null);
   const [posError, setPosError] = useState('');
+  const [aviso, setAviso] = useState(null);
 
   const load = async () => {
     try {
-      const { data } = await api.get('/pedidos', { params: { estado: 'recogido,en camino,entregado' } });
+      const { data } = await api.get('/pedidos', { params: { estado: 'confirmado,en preparación,recogido,en camino,entregado' } });
       setPedidos(data);
       setDisponible(user.disponible !== 'false');
     } catch (e) { console.error(e); }
@@ -63,7 +65,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!gpsActivo || !pos) return;
-    const misActivos = pedidos.filter(p => (!p.domiciliarioId || p.domiciliarioId === user.id) && ['recogido', 'en camino'].includes(p.estado));
+    const misActivos = pedidos.filter(p => p.domiciliarioId === user.id && ['confirmado', 'en preparación', 'recogido', 'en camino'].includes(p.estado));
     if (misActivos.length === 0) return;
     const enviar = async () => {
       for (const p of misActivos) {
@@ -94,11 +96,27 @@ export default function Dashboard() {
     }
   };
 
+  const aceptar = async (id) => {
+    setAviso(null);
+    try {
+      await api.put(`/pedidos/${id}/aceptar`);
+      setAviso({ type: 'ok', text: 'Pedido aceptado. Ya puedes gestionarlo 🛵' });
+      load();
+    } catch (e) {
+      setAviso({ type: 'error', text: e.response?.data?.error || 'No se pudo aceptar el pedido' });
+      load();
+    }
+  };
+
   if (loading) return <div style={{ textAlign: 'center', padding: 40 }}><Loader /></div>;
 
-  const pendientes = pedidos.filter(p => p.estado === 'recogido');
-  const enCamino = pedidos.filter(p => p.estado === 'en camino');
-  const entregados = pedidos.filter(p => p.estado === 'entregado');
+  const disponibles = pedidos.filter(p => !p.domiciliarioId && ['confirmado', 'en preparación', 'recogido'].includes(p.estado));
+  const mios = pedidos.filter(p => p.domiciliarioId === user.id);
+  const porRecoger = mios.filter(p => ['confirmado', 'en preparación'].includes(p.estado));
+  const recogidos = mios.filter(p => p.estado === 'recogido');
+  const enCamino = mios.filter(p => p.estado === 'en camino');
+  const entregados = mios.filter(p => p.estado === 'entregado');
+  const enCurso = mios.filter(p => ['confirmado', 'en preparación', 'recogido', 'en camino'].includes(p.estado));
 
   return (
     <div>
@@ -116,9 +134,15 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {aviso && (
+        <div role="status" style={{ background: aviso.type === 'error' ? '#FEF2F2' : '#F0FDF4', color: aviso.type === 'error' ? '#991B1B' : '#166534', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: 13 }}>
+          {aviso.text}
+        </div>
+      )}
+
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
-        <StatBox label="Para recoger" value={pendientes.length} color="#e68457" />
-        <StatBox label="En camino" value={enCamino.length} color="#aa1c41" />
+        <StatBox label="Disponibles" value={disponibles.length} color="#e68457" />
+        <StatBox label="En curso" value={enCurso.length} color="#aa1c41" />
         <StatBox label="Entregados hoy" value={entregados.length} color="#166534" />
       </div>
 
@@ -142,7 +166,7 @@ export default function Dashboard() {
             {gpsActivo ? (pos ? 'Transmitiendo ubicación en vivo' : 'Obteniendo señal GPS...') : 'GPS desactivado — el cliente no te verá en el mapa'}
           </div>
           <div style={{ fontSize: 12, marginTop: 4, color: gpsActivo ? (pos ? '#047857' : '#b45309') : '#9ca3af' }}>
-            {pos ? `Precisión: ${Math.round(pos.accuracy)} m · Se envía cada 5 s a ${pedidos.filter(p => (!p.domiciliarioId || p.domiciliarioId === user.id) && ['recogido', 'en camino'].includes(p.estado)).length} pedido(s) activo(s)` : (posError ? `⚠️ ${posError}` : 'Esperando primera ubicación...')}
+            {pos ? `Precisión: ${Math.round(pos.accuracy)} m · Se envía cada 5 s a ${enCurso.length} pedido(s) activo(s)` : (posError ? `⚠️ ${posError}` : 'Esperando primera ubicación...')}
           </div>
         </div>
         {pos && gpsActivo && (
@@ -180,10 +204,28 @@ export default function Dashboard() {
         </div>
       )}
 
-      {pendientes.length > 0 && (
-        <div>
-          <h4 style={{ color: '#e68457', marginBottom: 8 }}>Pedidos para Recoger</h4>
-          {pendientes.map(p => (
+      {disponibles.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <h4 style={{ color: '#e68457', marginBottom: 8 }}>Nuevos pedidos para aceptar ({disponibles.length})</h4>
+          {disponibles.map(p => (
+            <PedidoCard key={p.id} pedido={p} onAction={() => aceptar(p.id)} actionLabel="🛵 Aceptar pedido" actionColor="#166534" />
+          ))}
+        </div>
+      )}
+
+      {porRecoger.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <h4 style={{ color: '#e68457', marginBottom: 8 }}>Pedidos por recoger ({porRecoger.length})</h4>
+          {porRecoger.map(p => (
+            <PedidoCard key={p.id} pedido={p} onAction={() => setModal({ id: p.id, estado: 'recogido', clienteNombre: p.clienteNombre })} actionLabel="📦 Marcar recogido" actionColor="#e68457" />
+          ))}
+        </div>
+      )}
+
+      {recogidos.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <h4 style={{ color: '#5E244E', marginBottom: 8 }}>Recogidos — listos para entregar ({recogidos.length})</h4>
+          {recogidos.map(p => (
             <PedidoCard key={p.id} pedido={p} onAction={() => setModal({ id: p.id, estado: 'en camino', clienteNombre: p.clienteNombre })} actionLabel="🛵 Ir a entregar" actionColor="#5E244E" />
           ))}
         </div>

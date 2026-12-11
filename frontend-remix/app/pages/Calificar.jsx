@@ -16,13 +16,19 @@ export default function Calificar() {
     comentario: ''
   });
   const [pedidoData, setPedidoData] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [yaCalificado, setYaCalificado] = useState(false);
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState(null);
 
   useEffect(() => {
     pedidos.getById(id)
-      .then(({ data }) => setPedidoData(data))
-      .catch(() => {});
+      .then(({ data }) => {
+        setPedidoData(data);
+        if (data?.yaCalificado) setYaCalificado(true);
+      })
+      .catch(() => {})
+      .finally(() => setCargando(false));
   }, [id]);
 
   const setStar = (field, val) => setForm({ ...form, [field]: val });
@@ -44,7 +50,11 @@ export default function Calificar() {
       setAlert({ title: '¡Gracias!', message: 'Calificación enviada correctamente' });
       setTimeout(() => navigate('/pedidos'), 1500);
     } catch (err) {
-      setAlert({ title: 'Error', message: err.response?.data?.error || 'Error al enviar calificación' });
+      if (err.response?.status === 409) {
+        setYaCalificado(true);
+      } else {
+        setAlert({ title: 'Error', message: err.response?.data?.error || 'Error al enviar calificación' });
+      }
     } finally {
       setLoading(false);
     }
@@ -66,12 +76,21 @@ export default function Calificar() {
   );
 
   return (
-    <div className="container">
+    <div className="container" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom, 0px))' }}>
       <div className="header">
         <button onClick={() => navigate(-1)} style={{ background: 'none', color: 'var(--header-text)', fontSize: 16 }}>←</button>
         <h1>Calificar</h1>
       </div>
 
+      {cargando ? (
+        <div className="card" style={{ marginTop: 16, textAlign: 'center', color: '#6b7280', fontSize: 14 }}>Cargando...</div>
+      ) : yaCalificado ? (
+        <div className="card" style={{ marginTop: 16, textAlign: 'center' }}>
+          <p style={{ fontSize: 16, fontWeight: 600, margin: '4px 0 6px' }}>Ya calificaste este pedido</p>
+          <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px' }}>Solo se puede calificar una vez.</p>
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/pedidos')}>Volver a mis pedidos</button>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="card" style={{ marginTop: 16 }}>
         <StarInput field="calificacionGeneral" label="Calificación general" />
         <StarInput field="calidadProductos" label="Calidad de productos" />
@@ -92,6 +111,7 @@ export default function Calificar() {
           {loading ? 'Enviando...' : 'Enviar Calificación'}
         </button>
       </form>
+      )}
       <AlertModal show={!!alert} title={alert?.title} message={alert?.message} onClose={() => setAlert(null)} />
     </div>
   );

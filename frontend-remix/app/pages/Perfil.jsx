@@ -422,6 +422,8 @@ const handleSubmit = async (e) => {
               <Link to="/promociones" className="btn btn-outline" style={{ textAlign: 'center', border: 'none', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderRadius: 12, padding: '16px 20px' }}>🔥 Promociones</Link>
               <Link to="/politica-datos" className="btn btn-outline" style={{ textAlign: 'center', border: 'none', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderRadius: 12, padding: '16px 20px' }}>📋 Política de Datos</Link>
               <Link to="/terminos-condiciones" className="btn btn-outline" style={{ textAlign: 'center', border: 'none', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderRadius: 12, padding: '16px 20px' }}>📄 Términos y Condiciones</Link>
+              <Link to="/solicitar-registro" target="_blank" rel="noopener noreferrer" className="btn btn-outline" style={{ textAlign: 'center', border: 'none', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderRadius: 12, padding: '16px 20px' }}>🏪 Vincular un negocio</Link>
+              <Link to="/registrar-servicio" target="_blank" rel="noopener noreferrer" className="btn btn-outline" style={{ textAlign: 'center', border: 'none', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderRadius: 12, padding: '16px 20px' }}>🛠️ Vincular un servicio</Link>
             </div>
 
             <InstallButton />
@@ -432,7 +434,7 @@ const handleSubmit = async (e) => {
                 border: '1px solid #FDE68A', background: '#FFFBEB', color: '#92400E',
                 fontSize: 14, fontWeight: 600, cursor: 'pointer',
               }}>
-              ⚠️ Reportar un problema
+              ⚠️ Reportar un problema, reclamo o sugerencia
             </button>
 
             <button
@@ -500,11 +502,11 @@ const handleSubmit = async (e) => {
             <hr style={{ border: 'none', borderTop: '1px solid #e5e7eb' }} />
             <div>
               <label style={{ fontSize: 13, fontWeight: 500, color: '#374151', marginBottom: 6, display: 'block' }}>Nueva Contraseña (dejar vacío para no cambiar)</label>
-              <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="••••••" style={inputStyle} />
+              <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="••••••" autoComplete="new-password" style={inputStyle} />
             </div>
             <div>
               <label style={{ fontSize: 13, fontWeight: 500, color: '#374151', marginBottom: 6, display: 'block' }}>Confirmar Contraseña</label>
-              <input name="confirmPassword" type="password" value={form.confirmPassword} onChange={handleChange} placeholder="••••••" style={inputStyle} />
+              <input name="confirmPassword" type="password" value={form.confirmPassword} onChange={handleChange} placeholder="••••••" autoComplete="new-password" style={inputStyle} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary" style={{ width: 'auto' }} disabled={saving}>
