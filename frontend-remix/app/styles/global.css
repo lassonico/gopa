@@ -356,11 +356,15 @@ input, textarea, select {
 
 /* --- Shell responsive (móvil → tablet → escritorio) --- */
 .app-page {
+  position: relative;
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
   min-height: 100vh;
   padding-bottom: 96px;
+  /* Recorta el desborde horizontal del hero al desplazarse sin romper el
+     header sticky (a diferencia de overflow:hidden). */
+  overflow-x: clip;
 }
 
 .app-header {
@@ -383,6 +387,8 @@ input, textarea, select {
 }
 
 .app-main {
+  position: relative;
+  z-index: 1;
   padding: 16px 16px 0;
   display: flex;
   flex-direction: column;
@@ -840,23 +846,13 @@ a img, button img, [role="link"] img, [role="tab"] img {
   pointer-events: none;
 }
 /* --- Home responsive --- */
+/* Header compacto de altura FIJA: no cambia su padding al hacer scroll, así el
+   contenido de abajo nunca se recalcula. La imagen vive en un bloque hero
+   detrás del contenido y hace scroll natural con la página. */
 .home-header {
-  background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
+  background: transparent;
   box-shadow: none;
   overflow-anchor: none;
-  transition: padding 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.home-header::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: url('../assets/bgheader.webp') center bottom/cover no-repeat;
-  opacity: 1;
-  transition: opacity 0.4s ease;
-  pointer-events: none;
-  z-index: 0;
-  will-change: opacity;
 }
 
 .home-header > * {
@@ -864,29 +860,58 @@ a img, button img, [role="link"] img, [role="tab"] img {
   z-index: 1;
 }
 
-.home-header--compact::before {
+/* Degradado que aparece solo al scrollear (header compacto), para que el
+   contenido que pasa por debajo no se transparente a través del header. */
+.home-header::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
   opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.home-header--compact::after {
+  opacity: 1;
+}
+
+.home-hero {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 240px;
+  background: url('../assets/bgheader.webp') center top/cover no-repeat;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 1024px) {
+  .home-hero {
+    height: 200px;
+  }
 }
 
 @media (max-width: 1023px) {
   .home-header {
-    padding-bottom: 120px;
-  }
-
-  .home-header--compact {
     padding-bottom: 16px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-header,
-  .home-header::before {
+  .home-address-pin,
+  .home-address-label,
+  .home-address-text {
     transition: none;
   }
 }
 
 .home-categories {
   order: -1;
+  margin-top: 96px;
 }
 
 .home-header-grid {
@@ -920,7 +945,8 @@ a img, button img, [role="link"] img, [role="tab"] img {
   border-radius: 50%;
   background: #aa1c41;
   overflow: hidden;
-  transition: opacity 0.3s ease, width 0.35s ease, height 0.35s ease, margin 0.35s ease;
+  transform-origin: left center;
+  transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .home-header-avatar {
@@ -935,20 +961,27 @@ a img, button img, [role="link"] img, [role="tab"] img {
 .home-address-label {
   color: var(--header-text);
   overflow: hidden;
-  max-height: 24px;
-  transition: opacity 0.3s ease, max-height 0.35s ease;
+  transition: opacity 0.3s ease, transform 0.35s ease;
 }
 
 .home-header--compact .home-address-label {
   opacity: 0;
-  max-height: 0;
+  transform: translateY(-4px);
+}
+
+/* Deslizamos el texto a la izquierda para cubrir el hueco del pin oculto,
+   sin cambiar tamaños ni provocar reflow. */
+.home-address-text {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home-header--compact .home-address-text {
+  transform: translateX(-40px);
 }
 
 .home-header--compact .home-address-pin {
   opacity: 0;
-  width: 0;
-  height: 0;
-  margin-right: -8px;
+  transform: translateX(-6px) scale(0.6);
 }
 
 .home-address-value {
@@ -1010,15 +1043,11 @@ a img, button img, [role="link"] img, [role="tab"] img {
 
 @media (min-width: 1024px) {
   .home-header {
-    background: linear-gradient(to bottom, #fee7b3 0%, #f8f9fa 100%);
+    background: transparent;
     color: var(--header-text);
     padding: 20px 24px;
     border-radius: 0;
     box-shadow: none;
-  }
-
-  .home-header--compact {
-    padding: 12px 24px;
   }
 
   .home-header-grid {
@@ -1067,6 +1096,10 @@ a img, button img, [role="link"] img, [role="tab"] img {
 
   .home-sections {
     gap: 28px;
+  }
+
+  .home-categories {
+    margin-top: 88px;
   }
 
   .home-card-grid {
