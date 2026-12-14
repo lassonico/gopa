@@ -112,7 +112,7 @@ export default function PagoExitoso() {
           <Link to="/pedidos" className="btn btn-secondary" style={{ textDecoration: 'none' }}>
             Ver mis pedidos
           </Link>
-          <Link to="/" className="btn" style={{ textDecoration: 'none' }}>
+          <Link to="/inicio" className="btn" style={{ textDecoration: 'none' }}>
             Ir al inicio
           </Link>
         </div>

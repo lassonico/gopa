@@ -67,7 +67,7 @@ export default function RegistroDomiciliario() {
           <p style={{ margin: '0 0 24px', padding: '8px 12px', background: '#FFFBEB', borderRadius: 8, color: '#92400E', fontSize: 13, fontWeight: 600 }}>
             ⏳ Tu solicitud quedó pendiente por aprobar. Te contactaremos cuando sea revisada.
           </p>
-          <Link to="/" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'block', padding: '12px' }}>
+          <Link to="/inicio" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'block', padding: '12px' }}>
             Volver al inicio
           </Link>
         </div>

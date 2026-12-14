@@ -1,4 +1,5 @@
 import { apiGetSafe, asArray } from '../lib/api.server';
+import { LANDING_URL, isLandingHost, requestOrigin } from '../lib/seo';
 
 function escapeXml(value = '') {
   return String(value)
@@ -10,47 +11,51 @@ function escapeXml(value = '') {
 }
 
 export async function loader({ request }) {
-  const origin = (process.env.SITE_URL || new URL(request.url).origin).replace(/\/+$/, '');
-  const [comercios, servicios, categorias] = await Promise.all([
-    apiGetSafe('/comercios'),
-    apiGetSafe('/servicios'),
-    apiGetSafe('/categorias'),
-  ]);
+  const landing = isLandingHost(request);
+  const origin = landing ? LANDING_URL : requestOrigin(request);
 
-  const staticPaths = [
-    '/',
-    '/comercios',
-    '/comercios-neiva',
-    '/tiendas',
-    '/dominicales',
-    '/servicios',
-    '/solicitar-registro',
-    '/registrar-servicio',
-    '/registrar-domiciliario',
-    '/politica-datos',
-    '/terminos-condiciones',
-  ];
+  const staticPaths = landing
+    ? ['/']
+    : [
+        '/comercios',
+        '/comercios-neiva',
+        '/tiendas',
+        '/dominicales',
+        '/servicios',
+        '/solicitar-registro',
+        '/registrar-servicio',
+        '/registrar-domiciliario',
+        '/politica-datos',
+        '/terminos-condiciones',
+      ];
 
-  const urls = [];
+  const urls = staticPaths.map((path) => ({
+    loc: `${origin}${path}`,
+    priority: path === '/' ? '1.0' : '0.8',
+  }));
 
-  for (const path of staticPaths) {
-    urls.push({ loc: `${origin}${path}`, priority: path === '/' ? '1.0' : '0.8' });
-  }
+  if (!landing) {
+    const [comercios, servicios, categorias] = await Promise.all([
+      apiGetSafe('/comercios'),
+      apiGetSafe('/servicios'),
+      apiGetSafe('/categorias'),
+    ]);
 
-  for (const item of asArray(comercios)) {
-    if (!item?.id) continue;
-    urls.push({ loc: `${origin}/comercios/${item.id}`, priority: '0.7' });
-  }
+    for (const item of asArray(comercios)) {
+      if (!item?.id) continue;
+      urls.push({ loc: `${origin}/comercios/${item.id}`, priority: '0.7' });
+    }
 
-  for (const item of asArray(servicios)) {
-    if (!item?.id || item.activo === 'false') continue;
-    urls.push({ loc: `${origin}/servicios/${item.id}`, priority: '0.6' });
-  }
+    for (const item of asArray(servicios)) {
+      if (!item?.id || item.activo === 'false') continue;
+      urls.push({ loc: `${origin}/servicios/${item.id}`, priority: '0.6' });
+    }
 
-  for (const item of asArray(categorias)) {
-    const name = item?.nombre || item?.nombreCategoria;
-    if (!name) continue;
-    urls.push({ loc: `${origin}/comercios?categoria=${encodeURIComponent(name)}`, priority: '0.5' });
+    for (const item of asArray(categorias)) {
+      const name = item?.nombre || item?.nombreCategoria;
+      if (!name) continue;
+      urls.push({ loc: `${origin}/comercios?categoria=${encodeURIComponent(name)}`, priority: '0.5' });
+    }
   }
 
   const body = [

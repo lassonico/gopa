@@ -106,7 +106,7 @@ export default function RegistroServicio() {
           <p style={{ margin: '0 0 24px', color: '#6b7280', fontSize: 14 }}>
             Tu solicitud está pendiente de aprobación. Cuando sea autorizada, tu servicio aparecerá en la app.
           </p>
-          <Link to="/" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'block', padding: '12px' }}>
+          <Link to="/inicio" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'block', padding: '12px' }}>
             Volver al inicio
           </Link>
         </div>

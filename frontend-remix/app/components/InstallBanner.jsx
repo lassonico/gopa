@@ -3,6 +3,7 @@ import { useLocation } from '@remix-run/react';
 import { useInstallPrompt, isIOS, isIOSStandalone } from '../hooks/useInstallPrompt';
 
 const HIDE_ON = new Set([
+  '/',
   '/login',
   '/register',
   '/olvide-password',

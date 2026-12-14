@@ -18,7 +18,7 @@ export default function NotFound() {
       <p style={{ color: '#6b7280', fontSize: 14, margin: '0 0 24px', maxWidth: 320 }}>
         Esta dirección no existe o el repartidor se la comió 🛵
       </p>
-      <Link to="/" style={{
+      <Link to="/inicio" style={{
         background: 'linear-gradient(to left, #961e44, #6c234b)', color: '#fee7b3',
         fontSize: 15, fontWeight: 600, border: 'none', borderRadius: 12,
         padding: '14px 32px', textDecoration: 'none', display: 'inline-block',

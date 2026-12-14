@@ -12,7 +12,7 @@ export default function ServicioDetail() {
   useEffect(() => {
     servicios.getById(id)
       .then(({ data }) => setServicio(data))
-      .catch(() => navigate('/'))
+      .catch(() => navigate('/inicio'))
       .finally(() => setLoading(false));
   }, [id, navigate]);
 
@@ -21,7 +21,7 @@ export default function ServicioDetail() {
     if (!numero) return;
     const mensaje = encodeURIComponent(`Hola ${servicio.nombre}, vi tu servicio de ${servicio.servicio} en GoPalermo y me gustaría contactarte.`);
     window.open(`https://wa.me/${numero}?text=${mensaje}`, '_blank');
-    navigate('/');
+    navigate('/inicio');
   };
 
   if (loading) return <div className="loading"><Loader /></div>;
@@ -83,7 +83,7 @@ export default function ServicioDetail() {
       </button>
 
       <button
-        onClick={() => navigate('/')}
+        onClick={() => navigate('/inicio')}
         style={{
           width: '100%', padding: '14px 16px', borderRadius: 12, marginTop: 8,
           background: 'linear-gradient(to left, #961e44, #6c234b)', color: '#fee7b3', fontSize: 15,

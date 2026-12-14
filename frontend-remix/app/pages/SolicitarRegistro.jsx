@@ -582,7 +582,7 @@ export default function SolicitarRegistro() {
           <a href={comercioLoginUrl()} className="btn btn-primary" style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'block', padding: '12px', marginTop: 16, boxSizing: 'border-box' }}>
             Ir a iniciar sesión de comercios
           </a>
-          <Link to="/" style={{ display: 'block', textAlign: 'center', marginTop: 12, fontSize: 13, color: '#6b7280', textDecoration: 'none' }}>
+          <Link to="/inicio" style={{ display: 'block', textAlign: 'center', marginTop: 12, fontSize: 13, color: '#6b7280', textDecoration: 'none' }}>
             Volver al inicio
           </Link>
         </div>

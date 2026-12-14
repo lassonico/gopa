@@ -27,6 +27,8 @@ export default function App() {
   // Registra el service worker al iniciar para que Chrome reconozca la PWA
   // como instalable (requiere un SW con handler 'fetch' controlando el scope /).
   useEffect(() => {
+    const host = window.location.hostname;
+    if (host === 'domipalermo.com' || host === 'www.domipalermo.com') return;
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }

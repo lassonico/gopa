@@ -30,7 +30,7 @@ export default function Login() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user) navigate('/', { replace: true });
+    if (user) navigate('/inicio', { replace: true });
   }, [user, navigate]);
 
   useEffect(() => {

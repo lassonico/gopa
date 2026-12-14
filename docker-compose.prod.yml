@@ -105,6 +105,7 @@ services:
       - PORT=3000
       - API_URL=http://backend:3001
       - SITE_URL=https://app.domipalermo.com
+      - LANDING_URL=https://domipalermo.com
     restart: always
     networks:
       - domicilios-network

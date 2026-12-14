@@ -43,7 +43,7 @@ export default function Register() {
   const verifierRef = useRef(null);
 
   useEffect(() => {
-    if (user) navigate('/', { replace: true });
+    if (user) navigate('/inicio', { replace: true });
   }, [user, navigate]);
 
   useEffect(() => {

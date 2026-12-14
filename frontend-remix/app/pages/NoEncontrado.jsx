@@ -5,7 +5,7 @@ export default function NoEncontrado() {
   let etiqueta = 'Ir a iniciar sesión';
   try {
     if (localStorage.getItem('user') && localStorage.getItem('token')) {
-      destino = '/';
+      destino = '/inicio';
       etiqueta = 'Volver al inicio';
     }
   } catch {}

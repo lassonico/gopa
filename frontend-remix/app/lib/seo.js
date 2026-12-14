@@ -1,7 +1,20 @@
 export const SITE_NAME = 'GoPalermo';
 export const SITE_URL = (process.env.SITE_URL || 'https://app.domipalermo.com').replace(/\/+$/, '');
+export const LANDING_URL = (process.env.LANDING_URL || 'https://domipalermo.com').replace(/\/+$/, '');
 export const DEFAULT_DESCRIPTION =
   'Pide comida, tiendas y servicios a domicilio en Palermo y Neiva. GoPalermo te conecta con los mejores comercios de tu ciudad.';
+
+export function requestOrigin(request) {
+  const url = new URL(request.url);
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || url.host;
+  const proto = request.headers.get('x-forwarded-proto') || url.protocol.replace(':', '');
+  return `${proto}://${host}`.replace(/\/+$/, '');
+}
+
+export function isLandingHost(request) {
+  const host = new URL(requestOrigin(request)).host;
+  return host === 'domipalermo.com' || host === 'www.domipalermo.com';
+}
 
 export function absoluteUrl(origin, path = '/') {
   const base = (origin || SITE_URL).replace(/\/+$/, '');
