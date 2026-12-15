@@ -1,5 +1,6 @@
+import { json } from '@remix-run/node';
 import { useEffect } from 'react';
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useRouteError } from '@remix-run/react';
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useLoaderData, useRouteError } from '@remix-run/react';
 import styles from './styles/global.css?url';
 import { AuthProvider } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
@@ -20,10 +21,18 @@ export const links = () => [
   { rel: 'stylesheet', href: styles },
   { rel: 'icon', href: '/logoGoPa.png' },
   { rel: 'apple-touch-icon', href: '/logoGoPa.png' },
-  { rel: 'manifest', href: '/manifest.webmanifest' },
 ];
 
+export async function loader({ request }) {
+  const host = new URL(request.url).host;
+  return json({
+    isLandingHost: host === 'domipalermo.com' || host === 'www.domipalermo.com',
+  });
+}
+
 export default function App() {
+  const { isLandingHost } = useLoaderData<typeof loader>();
+
   // Registra el service worker al iniciar para que Chrome reconozca la PWA
   // como instalable (requiere un SW con handler 'fetch' controlando el scope /).
   useEffect(() => {
@@ -53,6 +62,7 @@ export default function App() {
         />
         <Meta />
         <Links />
+        {!isLandingHost && <link rel="manifest" href="/manifest.webmanifest" />}
       </head>
       <body>
         <AuthProvider>

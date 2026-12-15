@@ -3,6 +3,10 @@ import { categorias, promociones, servicios, subcategorias } from '../services/a
 
 const DataContext = createContext(null);
 
+const isLandingHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'domipalermo.com' || window.location.hostname === 'www.domipalermo.com');
+
 export function DataProvider({ children }) {
   const [categoriasList, setCategoriasList] = useState([]);
   const [subcategoriasList, setSubcategoriasList] = useState([]);
@@ -11,6 +15,10 @@ export function DataProvider({ children }) {
   const [loaded, setLoaded] = useState(false);
 
   const loadAll = () => {
+    if (isLandingHost) {
+      setLoaded(true);
+      return;
+    }
     Promise.all([categorias.getAll(), promociones.getAll(), servicios.getAll(), subcategorias.getAll()])
       .then(([catRes, promRes, servRes, subRes]) => {
         setCategoriasList(catRes.data);
@@ -25,6 +33,7 @@ export function DataProvider({ children }) {
   useEffect(() => { loadAll(); }, []);
 
   useEffect(() => {
+    if (isLandingHost) return;
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') loadAll();
     }, 20000);
@@ -32,6 +41,7 @@ export function DataProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (isLandingHost) return;
     const onVisible = () => {
       if (document.visibilityState === 'visible') loadAll();
     };
