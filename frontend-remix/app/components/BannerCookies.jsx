@@ -3,12 +3,18 @@ import { Link } from '@remix-run/react';
 
 const CLAVE = 'gopalermo_cookies';
 export const VERSION_POLITICA = '2026-09';
+export const COOKIES_EVENT = 'gopalermo:cookies';
 
-export function aceptoCookies() {
+export function estadoCookies() {
   try {
     const v = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-    return v && v.version === VERSION_POLITICA && (v.estado === 'aceptadas' || v.estado === 'rechazadas');
-  } catch { return false; }
+    if (!v || v.version !== VERSION_POLITICA) return null;
+    return v.estado || null;
+  } catch { return null; }
+}
+
+export function aceptoCookies() {
+  return estadoCookies() !== null;
 }
 
 export default function BannerCookies() {
@@ -26,6 +32,7 @@ export default function BannerCookies() {
       localStorage.setItem(CLAVE, JSON.stringify({ estado, version: VERSION_POLITICA, fecha: new Date().toISOString() }));
     } catch {}
     setVisible(false);
+    try { window.dispatchEvent(new Event(COOKIES_EVENT)); } catch {}
   };
 
   if (!visible) return null;

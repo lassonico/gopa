@@ -13,6 +13,7 @@ import FcmTokenSync from './components/FcmTokenSync';
 import NotifPermissionModal from './components/NotifPermissionModal';
 import InstallBanner from './components/InstallBanner';
 import BannerCookies from './components/BannerCookies';
+import GoogleTagManager from './components/GoogleTagManager';
 
 export const links = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -76,6 +77,7 @@ export default function App() {
                 <FcmTokenSync />
                 <NotifPermissionModal />
                 <BannerCookies />
+                <GoogleTagManager />
               </ToastProvider>
             </CartProvider>
           </DataProvider>
