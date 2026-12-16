@@ -1375,6 +1375,11 @@
     font-size: clamp(2rem, 10vw, 3rem);
   }
 
+  .lp-mark {
+    width: auto;
+    max-width: 100%;
+  }
+
   .lp-actions .lp-btn {
     width: 100%;
   }
@@ -1421,6 +1426,20 @@
 @media (max-width: 520px) {
   .lp-footer-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 350px) {
+  .lp-header-inner {
+    gap: 12px;
+  }
+
+  .lp-brand img {
+    height: 28px;
+  }
+
+  .lp-header .lp-btn {
+    padding-inline: 14px;
   }
 }
 

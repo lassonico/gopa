@@ -249,10 +249,10 @@ export default function Landing() {
             <div>
               <p className="lp-kicker">Palermo · Huila</p>
               <h1 id="lp-hero-title">
-                La app de Domicilios <span className="lp-mark">De los palermunos,</span> Palermo en un solo lugar.
+                La app de Domicilios de los <span className="lp-mark">Palermunos,</span> Todo en un solo lugar.
               </h1>
               <p className="lp-lede">
-                Comida, tiendas, dominicales, servicios y mandados express con comercios y
+                Restaurantes, tiendas, dominicales, servicios y mandados express con comercios y
                 mensajeros de tu ciudad. Pide desde el celular y sigue tu pedido en la app.
               </p>
               <div className="lp-actions">
