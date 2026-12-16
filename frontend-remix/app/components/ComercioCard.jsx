@@ -5,7 +5,7 @@ export default function ComercioCard({ com, accent = '#aa1c41', mostrarEnvio = t
   const rating = parseFloat(com.calificacionPromedio || 0);
   const tiempo = formatTiempoEstimado(com.tiempoEstimado || tiempoFallback);
   const costoNum = Number(com.costoEnvio ?? costoEnvioFallback);
-  const costo = Number.isFinite(costoNum) && costoNum > 0 ? `$${costoNum.toLocaleString('es-CO')}` : 'Gratis';
+  const costo = Number.isFinite(costoNum) && costoNum > 0 ? `$${costoNum.toLocaleString('es-CO')}` : null;
   const abierto = com.abierto === 'true';
   const path = `/comercios/${com.id}`;
 
@@ -43,7 +43,7 @@ export default function ComercioCard({ com, accent = '#aa1c41', mostrarEnvio = t
             <svg style={{ color: '#e68457' }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
             {tiempo} min
           </span>
-          {mostrarEnvio && (
+          {mostrarEnvio && costo && (
             <span>
               <svg style={{ color: '#aa1c41' }} xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 17h14M5 12h14M5 7h14" /></svg>
               {costo}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from '@remix-run/react';
 import { auth, verificacion } from '../services/api';
 import Turnstile, { TURNSTILE_ENABLED } from '../components/Turnstile';
@@ -8,21 +8,15 @@ import { useAuth } from '../contexts/AuthContext';
 import { requestFcmToken } from '../services/firebase.client';
 import { auth as firebaseAuth, RecaptchaVerifier, signInWithPhoneNumber } from '../services/firebase.client';
 
-const GoogleIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="20" height="20">
-    <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"/>
-    <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"/>
-    <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"/>
-    <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z"/>
-  </svg>
-);
-
 export default function Register() {
   const [form, setForm] = useState({ nombre: '', email: '', telefono: '', password: '', direccion: '', confirmPassword: '', mayorEdad: false });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
+  const [gsiError, setGsiError] = useState(false);
+  const googleButtonRef = useRef(null);
+  const googleCredentialRef = useRef(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileRef = useRef(null);
   const toast = useToast();
@@ -46,58 +40,99 @@ export default function Register() {
     if (user) navigate('/inicio', { replace: true });
   }, [user, navigate]);
 
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.onload = () => setGsiReady(true);
-    script.onerror = () => setGsiReady(false);
-    document.body.appendChild(script);
-    return () => { document.body.removeChild(script); };
-  }, []);
-
-  const handleGoogleRegister = () => {
+  const handleGoogleCredential = useCallback(async (response) => {
     if (!form.mayorEdad) {
       toast.error('Debes confirmar que eres mayor de 18 años.');
       return;
     }
-    if (!window.google?.accounts?.oauth2) {
-      toast.error('Error al cargar Google Sign-In. Recarga la página e inténtalo de nuevo.');
+    if (!response?.credential) {
+      toast.error('No se pudo validar tu cuenta de Google. Inténtalo de nuevo.');
       return;
     }
     setGoogleLoading(true);
     try {
-      const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
-        scope: 'openid email profile',
-        callback: async (resp) => {
-          if (resp?.error || !resp?.access_token) {
-            setGoogleLoading(false);
-            toast.error(resp?.error === 'access_denied'
-              ? 'No autorizaste el acceso con Google.'
-              : 'No se pudo iniciar sesión con Google.');
-            return;
-          }
-          try {
-            const { data } = await auth.googleLogin({ access_token: resp.access_token });
-            login(data.user, data.token);
-            try { const fcmToken = await requestFcmToken(); if (fcmToken) await auth.updateFcmToken(fcmToken); } catch {}
-          } catch (err) {
-            toast.error(err.response?.data?.error || 'Error al autenticar con Google');
-          } finally {
-            setGoogleLoading(false);
-          }
-        },
-        error_callback: () => {
-          setGoogleLoading(false);
-        },
-      });
-      client.requestAccessToken();
-    } catch {
+      const { data } = await auth.googleLogin({ credential: response.credential });
+      login(data.user, data.token);
+      try { const fcmToken = await requestFcmToken(); if (fcmToken) await auth.updateFcmToken(fcmToken); } catch {}
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Error al autenticar con Google');
+    } finally {
       setGoogleLoading(false);
-      toast.error('Error al conectar con Google.');
     }
-  };
+  }, [form.mayorEdad, login, toast]);
+
+  googleCredentialRef.current = handleGoogleCredential;
+
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+    if (!clientId) {
+      setGsiError(true);
+      return undefined;
+    }
+
+    let cancelled = false;
+    let timeoutId = null;
+
+    const renderButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: (response) => googleCredentialRef.current?.(response),
+          use_fedcm_for_button: true,
+          cancel_on_tap_outside: true,
+        });
+        const width = Math.max(200, Math.min(400, Math.floor(googleButtonRef.current.getBoundingClientRect().width || 320)));
+        googleButtonRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(googleButtonRef.current, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          text: 'signup_with',
+          shape: 'rectangular',
+          logo_alignment: 'left',
+          width,
+          locale: 'es',
+        });
+        if (timeoutId) clearTimeout(timeoutId);
+        setGsiReady(true);
+        setGsiError(false);
+      } catch {
+        setGsiReady(false);
+        setGsiError(true);
+      }
+    };
+
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      if (window.google?.accounts?.id) renderButton();
+      else existing.addEventListener('load', renderButton, { once: true });
+    } else {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.onload = renderButton;
+      script.onerror = () => {
+        if (!cancelled) {
+          setGsiReady(false);
+          setGsiError(true);
+        }
+      };
+      document.body.appendChild(script);
+    }
+
+    timeoutId = setTimeout(() => {
+      if (!cancelled && !window.google?.accounts?.id) {
+        setGsiReady(false);
+        setGsiError(true);
+      }
+    }, 12000);
+
+    return () => {
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, []);
 
   const mensajeSmsAmable = () => 'No pudimos enviar el código. Intenta nuevamente más tarde.';
 
@@ -296,25 +331,48 @@ export default function Register() {
           </p>
         </div>
 
-        <button
-          onClick={handleGoogleRegister}
-          disabled={googleLoading || !gsiReady}
-          style={{
-            width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            gap: 12, padding: '12px 16px', borderRadius: 12, border: '1px solid #e5e7eb',
-            background: '#fff', color: '#374151', fontSize: 14, fontWeight: 500,
-            cursor: (googleLoading || !gsiReady) ? 'not-allowed' : 'pointer',
-            opacity: (googleLoading || !gsiReady) ? 0.7 : 1,
-            transition: 'all 0.2s', marginBottom: 24,
-          }}
-        >
-          {googleLoading ? 'Autenticando...' : !gsiReady ? 'Cargando...' : (
-            <>
-              <GoogleIcon />
-              Registrarse con Google
-            </>
+        <div style={{ position: 'relative', minHeight: 44, marginBottom: 24 }}>
+          <div
+            ref={googleButtonRef}
+            style={{
+              width: '100%',
+              display: googleLoading ? 'none' : 'flex',
+              justifyContent: 'center',
+            }}
+          />
+          {!form.mayorEdad && gsiReady && !googleLoading && (
+            <button
+              type="button"
+              onClick={() => toast.error('Debes confirmar que eres mayor de 18 años.')}
+              style={{
+                position: 'absolute', inset: 0, width: '100%',
+                background: 'transparent', border: 'none', cursor: 'not-allowed',
+              }}
+              aria-label="Confirma que eres mayor de 18 años para registrarte con Google"
+            />
           )}
-        </button>
+          {(googleLoading || !gsiReady) && (
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              {gsiError ? (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  style={{
+                    width: '100%', padding: '12px 16px', borderRadius: 12,
+                    border: '1px solid #e5e7eb', background: '#fff',
+                    color: '#374151', fontSize: 14, fontWeight: 500, cursor: 'pointer',
+                  }}
+                >
+                  No se pudo cargar Google. Reintentar
+                </button>
+              ) : (
+                <span style={{ color: '#6b7280', fontSize: 14 }}>
+                  {googleLoading ? 'Autenticando...' : 'Cargando Google...'}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
 
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: 24 }}>
           <div style={{ flex: 1, height: 1, background: '#e5e7eb' }} />

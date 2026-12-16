@@ -56,14 +56,11 @@ export async function loader({ request }) {
 
 export const meta = ({ data }) => {
   const origin = data?.origin;
-  const path = data?.catFilter
-    ? `/comercios?categoria=${encodeURIComponent(data.catFilter)}`
-    : '/comercios';
   return pageMeta({
     origin,
     title: 'Consumo a domicilio en Palermo | GoPalermo',
     description: 'Pide comida y productos de los mejores comercios de Palermo, Huila. Domicilios rápidos con GoPalermo.',
-    path,
+    path: '/comercios',
     jsonLd: [
       itemListJsonLd(origin, data?.list || [], 'Comercios en Palermo', '/comercios'),
       breadcrumbJsonLd(origin, [

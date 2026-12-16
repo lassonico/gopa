@@ -35,10 +35,9 @@ export async function loader({ request }) {
   }));
 
   if (!landing) {
-    const [comercios, servicios, categorias] = await Promise.all([
+    const [comercios, servicios] = await Promise.all([
       apiGetSafe('/comercios'),
       apiGetSafe('/servicios'),
-      apiGetSafe('/categorias'),
     ]);
 
     for (const item of asArray(comercios)) {
@@ -49,12 +48,6 @@ export async function loader({ request }) {
     for (const item of asArray(servicios)) {
       if (!item?.id || item.activo === 'false') continue;
       urls.push({ loc: `${origin}/servicios/${item.id}`, priority: '0.6' });
-    }
-
-    for (const item of asArray(categorias)) {
-      const name = item?.nombre || item?.nombreCategoria;
-      if (!name) continue;
-      urls.push({ loc: `${origin}/comercios?categoria=${encodeURIComponent(name)}`, priority: '0.5' });
     }
   }
 
