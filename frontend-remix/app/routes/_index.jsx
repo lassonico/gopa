@@ -1,451 +1,580 @@
-import { useEffect, useRef, useState } from 'react';
-import { json } from '@remix-run/node';
-import { useLoaderData, useNavigate } from '@remix-run/react';
-import { useAuth } from '../contexts/AuthContext';
-import { mandados } from '../services/api';
+import { json, redirect } from '@remix-run/node';
+import { Link, useLoaderData } from '@remix-run/react';
 import { apiGetSafe, asArray } from '../lib/api.server';
-import { absoluteUrl, DEFAULT_DESCRIPTION, organizationJsonLd, websiteJsonLd } from '../lib/seo';
-import { esCiudadNeiva } from '../utils/formatTiempo';
+import {
+  LANDING_URL,
+  itemListJsonLd,
+  organizationJsonLd,
+  pageMeta,
+  websiteJsonLd,
+} from '../lib/seo';
+import { esCiudadNeiva, formatTiempoEstimado } from '../utils/formatTiempo';
 import { esComercioTienda } from '../utils/tiendas';
 import ComercioCard from '../components/ComercioCard';
-import HomeHeader from '../components/HomeHeader'; 
+import landingStyles from '../styles/landing.css?url';
 
-const CATEGORIAS = [
-  { href: '/comercios', icon: '/icons/consumo.gif', label: 'Consumo' },
-  { href: '/tiendas', icon: '/icons/tiendas.gif', label: 'Tiendas' },
-  { href: '/comercios-neiva', icon: '/icons/neiva.gif', label: 'Neiva' },
-  { href: '/dominicales', icon: '/icons/dominicales.gif', label: 'Dominicales' },
-  { href: '/servicios', icon: '/icons/servicios.gif', label: 'Servicios' },
-];
+const APP_URL = 'https://app.domipalermo.com';
 
-function fixImage(url) {
-  if (!url) return url;
-  const match = String(url).match(/\/d\/([^/]+)/);
-  return match ? `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1200` : url;
+function AppLink({ to, children, ...props }) {
+  return <a href={`${APP_URL}${to}`} {...props}>{children}</a>;
 }
 
+const CATEGORIAS = [
+  { href: '/comercios', icon: '/icons/consumo.gif', label: 'Comida y mercado', bg: '#ffe8b4' },
+  { href: '/tiendas', icon: '/icons/tiendas.gif', label: 'Tiendas', bg: '#ffd8c9' },
+  { href: '/comercios-neiva', icon: '/icons/neiva.gif', label: 'Neiva', bg: '#d9f2e2' },
+  { href: '/dominicales', icon: '/icons/dominicales.gif', label: 'Dominicales', bg: '#efe1ff' },
+  { href: '/servicios', icon: '/icons/servicios.gif', label: 'Servicios', bg: '#fff0c2' },
+];
+
+const MARQUEE = ['Comida', 'Tiendas', 'Dominicales', 'Servicios', 'Mandados express', 'Palermo', 'Hecho en Palermo'];
+
+const FAQS = [
+  {
+    q: '¿Qué puedo pedir en GoPalermo?',
+    a: 'Comida y productos de comercios locales, artículos de tiendas, dominicales, servicios para el hogar y mandados express. Todo desde una sola app.',
+  },
+  {
+    q: '¿A qué ciudades llega GoPalermo?',
+    a: 'A Palermo, en el Huila, y a Neiva. Puedes explorar los comercios y servicios disponibles en cada ciudad.',
+  },
+  {
+    q: '¿Cómo hago un pedido?',
+    a: 'Ingresa a tu cuenta, elige un comercio, agrega productos al carrito y confirma el pedido. Desde la app puedes seguir el estado y coordinar la entrega.',
+  },
+  {
+    q: '¿Qué es un mandado express?',
+    a: 'Es una diligencia que un mensajero local realiza por ti: recoger o entregar algo en Palermo. Indicas la dirección o compartes tu ubicación y acuerdas la tarifa con el mensajero.',
+  },
+  {
+    q: '¿Cómo registro mi negocio?',
+    a: 'En «Registrar comercio» dejas los datos de tu restaurante, tienda o local. Si ofreces servicios, usa «Ofrecer servicios». Si quieres repartir, regístrate como domiciliario.',
+  },
+  {
+    q: '¿Necesito crear una cuenta?',
+    a: 'Sí. Para pedir, seguir tus pedidos y guardar tus favoritos necesitas una cuenta. Puedes crearla con tu correo o con Google.',
+  },
+];
+
+function faqJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQS.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  };
+}
+
+export const links = () => [{ rel: 'stylesheet', href: landingStyles }];
+
 export async function loader({ request }) {
-  const [comercios, categorias, promociones, servicios] = await Promise.all([
+  const host = new URL(request.url).host;
+  if (host === 'app.domipalermo.com') {
+    throw redirect('/login');
+  }
+
+  const [comercios, categorias, servicios] = await Promise.all([
     apiGetSafe('/comercios'),
     apiGetSafe('/categorias'),
-    apiGetSafe('/promociones'),
     apiGetSafe('/servicios'),
   ]);
 
+  const origin = LANDING_URL;
+  const list = asArray(comercios);
+  const cats = asArray(categorias);
+  const activos = list.filter((c) => c.activo !== 'false');
+  const serviciosActivos = asArray(servicios).filter((s) => s.activo !== 'false');
+
+  const destacados = activos
+    .filter((c) => !esCiudadNeiva(c.ciudad) && !esComercioTienda(c, cats))
+    .slice()
+    .sort((a, b) => {
+      const openDiff = Number(b.abierto === 'true') - Number(a.abierto === 'true');
+      if (openDiff !== 0) return openDiff;
+      return (parseFloat(b.calificacionPromedio) || 0) - (parseFloat(a.calificacionPromedio) || 0);
+    })
+    .slice(0, 8);
+
   return json({
-    origin: process.env.SITE_URL || new URL(request.url).origin,
-    comercios: asArray(comercios),
-    categorias: asArray(categorias),
-    promociones: asArray(promociones),
-    servicios: asArray(servicios).filter((s) => s.activo !== 'false'),
+    origin,
+    stats: {
+      comercios: activos.length,
+      categorias: CATEGORIAS.length,
+      servicios: serviciosActivos.length,
+      ciudades: 2,
+    },
+    destacados,
   });
 }
 
 export const meta = ({ data }) => {
   const origin = data?.origin;
-  const title = 'GoPalermo — Domicilios en Palermo y Neiva';
-  const description = DEFAULT_DESCRIPTION;
-  const url = absoluteUrl(origin, '/');
 
   return [
-    { title },
-    { name: 'description', content: description },
-    { property: 'og:type', content: 'website' },
-    { property: 'og:title', content: title },
-    { property: 'og:description', content: description },
-    { property: 'og:url', content: url },
-    { property: 'og:image', content: absoluteUrl(origin, '/logoGoPa.png') },
-    { name: 'twitter:title', content: title },
-    { name: 'twitter:description', content: description },
-    { name: 'twitter:image', content: absoluteUrl(origin, '/logoGoPa.png') },
-    { tagName: 'link', rel: 'canonical', href: url },
-    { 'script:ld+json': organizationJsonLd(origin) },
-    { 'script:ld+json': websiteJsonLd(origin) },
+    ...pageMeta({
+      origin,
+      title: 'GoPalermo — La app de domicilios de los palermunos en Palermo, Huila',
+      description:
+        'La app de domicilios de los palermunos: restaurantes, tiendas, dominicales, servicios y mandados express en Palermo, Huila. Pide local y sigue tu pedido.',
+      path: '/',
+      image: '/logoGoPa.png',
+      jsonLd: [
+        organizationJsonLd(origin),
+        websiteJsonLd(origin),
+        faqJsonLd(),
+        itemListJsonLd(origin, data?.destacados || [], 'Comercios destacados en Palermo', '/comercios'),
+      ],
+    }),
+    { name: 'robots', content: 'index, follow, max-image-preview:large' },
   ];
 };
 
-function BannerCard({ promo, onSelect, tabIndex = 0, ariaHidden = false }) {
-  const interactive = !!(promo.comercioId || promo.link);
+function ArrowIcon() {
   return (
-    <div
-      className="banner-card"
-      role={interactive ? 'link' : undefined}
-      tabIndex={interactive ? tabIndex : undefined}
-      aria-label={promo.titulo}
-      aria-hidden={ariaHidden}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (!interactive) return;
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        onSelect();
-      }}
-      style={{
-        borderRadius: 16, overflow: 'hidden', minHeight: 200, position: 'relative', display: 'flex',
-        background: promo.imagen
-          ? `url(${promo.imagen}) center/cover no-repeat`
-          : 'linear-gradient(135deg, #aa1c41, #e68457)',
-        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-        cursor: interactive ? 'pointer' : 'default',
-      }}
-    >
-      <div style={{ padding: 20, color: '#fff', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-        <span style={{
-          background: '#ffe8b4', color: '#5e244e', fontSize: 10, fontWeight: 700,
-          padding: '4px 8px', borderRadius: 9999, textTransform: 'uppercase', letterSpacing: '0.05em', alignSelf: 'flex-start',
-        }}>
-          {promo.tipo === 'banner' ? 'Anuncio' : 'Oferta Especial'}
+    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+function StoreIcon() {
+  return (
+    <svg aria-hidden="true" className="lp-step-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 9l1.5-4.5h15L21 9" />
+      <path d="M4 9h16v11H4z" />
+      <path d="M9 20v-6h6v6" />
+    </svg>
+  );
+}
+
+function BagIcon() {
+  return (
+    <svg aria-hidden="true" className="lp-step-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 7h12l1 13H5L6 7z" />
+      <path d="M9 7a3 3 0 016 0" />
+    </svg>
+  );
+}
+
+function ScooterIcon() {
+  return (
+    <svg aria-hidden="true" className="lp-step-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="18" cy="18" r="2.5" />
+      <path d="M8.5 18h7" />
+      <path d="M15 18l-2-7h3l2 7" />
+      <path d="M6 15.5H4V9h4l2 3" />
+    </svg>
+  );
+}
+
+function HeroComCard({ comercio }) {
+  if (!comercio) {
+    return (
+      <div className="lp-hero-card lp-hero-card--shop">
+        <span className="lp-tag">Comercios locales</span>
+        <p className="lp-hero-empty">
+          Estamos sumando los mejores restaurantes, tiendas y servicios de Palermo.
+        </p>
+        <AppLink to="/solicitar-registro" className="lp-hero-link">
+          Registra tu comercio →
+        </AppLink>
+      </div>
+    );
+  }
+
+  const rating = parseFloat(comercio.calificacionPromedio || 0);
+  const abierto = comercio.abierto === 'true';
+
+  return (
+    <div className="lp-hero-card lp-hero-card--shop">
+      <span className="lp-tag">Comercio local</span>
+      <div className="lp-hero-shop">
+        <div className="lp-hero-shop-logo">
+          {comercio.logo ? (
+            <img src={comercio.logo} alt={comercio.nombreNegocio} width="64" height="64" />
+          ) : (
+            comercio.nombreNegocio?.[0] || '?'
+          )}
+        </div>
+        <div>
+          <p className="lp-hero-shop-name">{comercio.nombreNegocio}</p>
+          <p className="lp-hero-shop-meta">
+            {comercio.categoria || 'Local'}
+            {rating > 0 ? ` · ★ ${rating.toFixed(1)}` : ''}
+          </p>
+        </div>
+      </div>
+      <div className="lp-hero-shop-foot">
+        <span className={`lp-status${abierto ? '' : ' lp-status--closed'}`}>
+          {abierto ? 'Abierto' : 'Cerrado'}
         </span>
-        <p style={{ fontSize: 20, fontWeight: 600, marginTop: 8, marginBottom: 0, lineHeight: 1.2 }}>{promo.titulo}</p>
-        <p style={{ fontSize: 13, opacity: 0.9, marginTop: 4, marginBottom: 0 }}>{promo.descripcion}</p>
+        <span>{formatTiempoEstimado(comercio.tiempoEstimado) || 'Domicilio local'}</span>
       </div>
     </div>
   );
 }
 
-export default function Index() {
-  const { comercios, categorias, promociones } = useLoaderData();
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const [mandadoModal, setMandadoModal] = useState(false);
-  const [mandadoDireccion, setMandadoDireccion] = useState('');
-  const [mandadoUbicacion, setMandadoUbicacion] = useState(null);
-  const [mandadoEnviando, setMandadoEnviando] = useState(false);
-  const [mandadoGeo, setMandadoGeo] = useState({ obteniendo: false, error: null });
-  const [mandadoExito, setMandadoExito] = useState('');
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [carouselPausado, setCarouselPausado] = useState(false);
-  const touchStartX = useRef(null);
-
-  const cerrarMandado = () => {
-    setMandadoModal(false);
-    setMandadoDireccion('');
-    setMandadoUbicacion(null);
-    setMandadoExito('');
-    setMandadoGeo({ obteniendo: false, error: null });
-  };
-
-  useEffect(() => {
-    if (!mandadoModal) return;
-    const onKey = (e) => { if (e.key === 'Escape') cerrarMandado(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [mandadoModal]);
-
-  const enviarPosicionMandado = () => {
-    if (!navigator.geolocation) {
-      setMandadoGeo({ obteniendo: false, error: 'Tu navegador no soporta el envío de ubicación.' });
-      return;
-    }
-    setMandadoGeo({ obteniendo: true, error: null });
-    navigator.geolocation.getCurrentPosition(pos => {
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
-      setMandadoUbicacion({ lat, lng, enlace: `https://maps.google.com/?q=${lat},${lng}` });
-      setMandadoGeo({ obteniendo: false, error: null });
-    }, () => {
-      setMandadoGeo({ obteniendo: false, error: 'No se pudo obtener tu ubicación. Activa el GPS y permite el acceso a la ubicación.' });
-    }, { enableHighAccuracy: true, timeout: 10000 });
-  };
-
-  const solicitarMandado = async () => {
-    const tieneDireccion = mandadoDireccion.trim().length > 0;
-    const tieneUbicacion = !!mandadoUbicacion;
-    if (!tieneDireccion && !tieneUbicacion) {
-      setMandadoExito('');
-      setMandadoGeo({ obteniendo: false, error: 'Indica una dirección o comparte tu ubicación actual.' });
-      return;
-    }
-    if (!user) {
-      navigate('/login');
-      return;
-    }
-    const telefonoVerificado = String(user?.telefonoVerificado) === '1' || String(user?.telefonoVerificado) === 'true';
-    if (!telefonoVerificado) {
-      setMandadoExito('');
-      setMandadoGeo({ obteniendo: false, error: 'Debes verificar tu número de celular para solicitar un mensajero. Ve a tu perfil.' });
-      return;
-    }
-    setMandadoEnviando(true);
-    try {
-      await mandados.create({
-        direccion: mandadoDireccion.trim(),
-        lat: mandadoUbicacion ? String(mandadoUbicacion.lat) : '',
-        lng: mandadoUbicacion ? String(mandadoUbicacion.lng) : '',
-        enlace: mandadoUbicacion ? mandadoUbicacion.enlace : '',
-      });
-      setMandadoGeo({ obteniendo: false, error: null });
-      setMandadoExito('¡Listo! Tu solicitud llegó a los mensajeros. 💨');
-      setTimeout(cerrarMandado, 2200);
-    } catch (err) {
-      setMandadoExito('');
-      setMandadoGeo({ obteniendo: false, error: err.response?.data?.error || 'No se pudo enviar la solicitud. Intenta de nuevo.' });
-    } finally {
-      setMandadoEnviando(false);
-    }
-  };
-
-  const banners = promociones
-    .filter((p) => p.tipo === 'banner' && p.activo === 'true')
-    .map((p) => ({ ...p, imagen: fixImage(p.imagen) }));
-
-  const populares = comercios
-    .filter((c) => !esCiudadNeiva(c.ciudad) && !esComercioTienda(c, categorias))
-    .slice(0, 12);
-
-  useEffect(() => {
-    if (banners.length <= 1 || carouselPausado) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const interval = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % banners.length);
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [banners.length, carouselPausado]);
-
-  const goToSlide = (index) => setCurrentSlide(index);
-  const handleTouchStart = (e) => { touchStartX.current = e.touches[0].clientX; };
-  const handleTouchEnd = (e) => {
-    if (touchStartX.current === null || banners.length <= 1) return;
-    const diff = e.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(diff) > 40) {
-      setCurrentSlide((prev) => (prev + (diff < 0 ? 1 : -1) + banners.length) % banners.length);
-    }
-    touchStartX.current = null;
-  };
-  const seleccionarBanner = (promo) => {
-    if (promo.comercioId) navigate(`/comercios/${promo.comercioId}`);
-    else if (promo.link) {
-      const url = promo.link.startsWith('http') ? promo.link : 'https://' + promo.link;
-      if (url && !url.includes('/api')) window.location.href = url;
-    }
-  };
+export default function Landing() {
+  const { stats, destacados } = useLoaderData();
+  const year = new Date().getFullYear();
 
   return (
-    <div className="app-page" style={{ fontFamily: "'Poppins', sans-serif", background: '#f8f9fa' }}>
-      <div className="home-hero" aria-hidden="true" />
-      <HomeHeader user={user} />
+    <div className="lp">
+      <a href="#contenido" className="lp-skip">Saltar al contenido</a>
 
-      <main className="app-main">
-        <div className="home-layout">
-          <div className="home-sections">
-            {banners.length > 0 && (
-              <section
-                className="home-carousel"
-                aria-roledescription="carrusel"
-                aria-label="Promociones destacadas"
-                style={{ position: 'relative' }}
-                onMouseEnter={() => setCarouselPausado(true)}
-                onMouseLeave={() => setCarouselPausado(false)}
-                onFocus={() => setCarouselPausado(true)}
-                onBlur={() => setCarouselPausado(false)}
+      <header className="lp-header">
+        <div className="lp-shell lp-header-inner">
+          <Link to="/" className="lp-brand" aria-label="GoPalermo, inicio">
+            <img src="/GoPalermoOscuro.svg" alt="GoPalermo" width="225" height="36" />
+          </Link>
+          <nav className="lp-nav" aria-label="Navegación principal">
+            <AppLink to="/comercios">Comercios</AppLink>
+            <AppLink to="/servicios">Servicios</AppLink>
+            <AppLink to="/tiendas">Tiendas</AppLink>
+            <AppLink to="/dominicales">Dominicales</AppLink>
+            <AppLink to="/comercios-neiva">Neiva</AppLink>
+          </nav>
+          <AppLink to="/login" className="lp-btn lp-btn--mini">Ingresar</AppLink>
+        </div>
+      </header>
+
+      <main id="contenido">
+        <section className="lp-hero" aria-labelledby="lp-hero-title">
+          <div className="lp-shell lp-hero-grid">
+            <div>
+              <p className="lp-kicker">Palermo · Huila</p>
+              <h1 id="lp-hero-title">
+                La app de Domicilios <span className="lp-mark">De los palermunos,</span> Palermo en un solo lugar.
+              </h1>
+              <p className="lp-lede">
+                Comida, tiendas, dominicales, servicios y mandados express con comercios y
+                mensajeros de tu ciudad. Pide desde el celular y sigue tu pedido en la app.
+              </p>
+              <div className="lp-actions">
+                <AppLink to="/login" className="lp-btn lp-btn--primary">
+                  Ingresar <ArrowIcon />
+                </AppLink>
+                <AppLink to="/comercios" className="lp-btn lp-btn--ghost">
+                  Explorar comercios
+                </AppLink>
+              </div>
+              <ul className="lp-trust">
+                <li>Comercios locales</li>
+                <li>Seguimiento en la app</li>
+                <li>Orgullo palermuno</li>
+              </ul>
+            </div>
+
+            <div className="lp-collage" aria-label="Vista previa de GoPalermo">
+              <svg
+                aria-hidden="true"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+                viewBox="0 0 520 440"
+                preserveAspectRatio="none"
               >
-                <div
-                  style={{ overflow: 'hidden', borderRadius: 16 }}
-                  onTouchStart={handleTouchStart}
-                  onTouchEnd={handleTouchEnd}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      transition: 'transform 0.5s ease-out',
-                      transform: `translateX(-${currentSlide * 100}%)`,
-                    }}
-                  >
-                    {banners.map((promo, bi) => (
-                      <div key={promo.id} style={{ flex: '0 0 100%', minWidth: '100%' }} aria-hidden={bi !== currentSlide}>
-                        <BannerCard
-                          promo={promo}
-                          onSelect={() => seleccionarBanner(promo)}
-                          tabIndex={bi === currentSlide ? 0 : -1}
-                          ariaHidden={bi !== currentSlide}
-                        />
-                      </div>
-                    ))}
-                  </div>
+                <path
+                  d="M40 330 C 140 320, 170 120, 460 96"
+                  fill="none"
+                  stroke="rgba(170,28,65,0.32)"
+                  strokeWidth="2"
+                  strokeDasharray="7 9"
+                />
+                <circle cx="40" cy="330" r="5" fill="#aa1c41" />
+                <circle cx="460" cy="96" r="5" fill="#e68457" />
+              </svg>
+
+              <span className="lp-sticker lp-sticker--a">Hecho en Palermo</span>
+              <span className="lp-sticker lp-sticker--b">Palermo, Huila</span>
+
+              <HeroComCard comercio={destacados[0]} />
+
+              <div className="lp-hero-card lp-hero-card--track">
+                <p className="lp-track-kicker">Así se sigue tu pedido</p>
+                <p className="lp-track-title">De la tienda a tu puerta</p>
+                <div className="lp-track-line" aria-hidden="true">
+                  <span className="is-done" />
+                  <span className="is-done" />
+                  <span />
+                  <span />
                 </div>
-
-                {banners.length > 1 && (
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 12, paddingBottom: 8 }}>
-                    {banners.map((_, i) => (
-                      <button
-                        key={i}
-                        onClick={() => goToSlide(i)}
-                        style={{
-                          minWidth: 24, minHeight: 24, padding: 8, borderRadius: 8,
-                          background: 'none', border: 'none', cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}
-                        aria-label={`Ir al banner ${i + 1}`}
-                      >
-                        <span style={{
-                          display: 'block', width: i === currentSlide ? 24 : 8, height: 8, borderRadius: 4,
-                          background: i === currentSlide ? '#5e244e' : '#d1d5db',
-                          transition: 'all 0.3s ease',
-                        }} />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {banners.length > 0 && (
-              <section className="home-banner-stack" aria-label="Promociones destacadas">
-                {banners.map((promo) => (
-                  <BannerCard key={promo.id} promo={promo} onSelect={() => seleccionarBanner(promo)} />
-                ))}
-              </section>
-            )}
-
-            <section className="home-categories">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
-                <h2 style={{ fontSize: 18, fontWeight: 700, color: '#5e244e' }}>Categorías</h2>
-                <a href="/comercios" style={{ fontSize: 13, fontWeight: 500, color: '#e68457', textDecoration: 'none' }}>Ver todas</a>
-              </div>
-              <div style={{ display: 'flex', gap: 16, overflowX: 'auto', paddingBottom: 8 }} className="hide-scrollbar">
-                {CATEGORIAS.map((cat) => (
-                  <a key={cat.href} href={cat.href} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, textDecoration: 'none' }}>
-                    <div style={{
-                      width: 70, height: 70, borderRadius: 16, background: '#fff',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
-                    }}>
-                      <img src={cat.icon} alt={cat.label} width="40" height="40" style={{ width: 40, height: 40, objectFit: 'contain' }} />
-                    </div>
-                    <span style={{ fontSize: 12, fontWeight: 500, color: '#374151' }}>{cat.label}</span>
-                  </a>
-                ))}
-                <button
-                  onClick={() => setMandadoModal(true)}
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80, cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}
-                >
-                  <div style={{
-                    width: 70, height: 70, borderRadius: 16, background: '#fff',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 8, overflow: 'hidden',
-                    border: '1px solid transparent', transition: 'all 0.2s',
-                  }}>
-                    <img src="/icons/solicitar.gif" alt="Mandados express" style={{ width: 40, height: 40, objectFit: 'contain' }} />
-                  </div>
-                  <span style={{ fontSize: 12, fontWeight: 500, color: '#374151' }}>Mandados express</span>
-                </button>
-              </div>
-            </section>
-
-            <section>
-              <h2 style={{ fontSize: 18, fontWeight: 700, color: '#5e244e', marginBottom: 16 }}>Populares cerca de ti</h2>
-              <div className="card-grid home-card-grid">
-                {populares.map((com, i) => (
-                  <ComercioCard key={com.id} com={com} accent={i % 2 === 0 ? '#aa1c41' : '#e68457'} />
-                ))}
-              </div>
-              {populares.length === 0 && (
-                <p style={{ textAlign: 'center', color: '#6b7280', padding: 32, fontSize: 14 }}>
-                  No hay comercios disponibles
+                <p className="lp-track-note">
+                  Sigue el estado de tu pedido desde la app y coordina la entrega.
                 </p>
-              )}
-            </section>
-
-            <div style={{ textAlign: 'center', marginTop: 32, marginBottom: 8 }}>
-              <img src="/GoPalermoOscuro.svg" alt="GoPalermo" style={{ maxWidth: '80%', height: 'auto' }} />
+              </div>
             </div>
           </div>
+          <div className="lp-awning" aria-hidden="true" />
+        </section>
+
+        <div className="lp-marquee" aria-hidden="true">
+          <div className="lp-marquee-track">
+            {[0, 1].map((copy) => (
+              <div className="lp-marquee-group" key={copy}>
+                {MARQUEE.map((item) => (
+                  <span key={`${copy}-${item}`}>
+                    {item} <span aria-hidden="true">✦</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
+
+        <section className="lp-shell lp-ticket-wrap" aria-label="GoPalermo en números">
+          <div className="lp-ticket">
+            <div className="lp-ticket-head">
+              <span>GoPalermo en números</span>
+              <span className="lp-ticket-code" aria-hidden="true" />
+            </div>
+            <dl className="lp-stats">
+              <div>
+                <dt>Comercios aliados</dt>
+                <dd>{stats.comercios}</dd>
+              </div>
+              <div>
+                <dt>Categorías para pedir</dt>
+                <dd>{stats.categorias}</dd>
+              </div>
+              <div>
+                <dt>Servicios disponibles</dt>
+                <dd>{stats.servicios > 0 ? stats.servicios : 'Pronto'}</dd>
+              </div>
+              <div>
+                <dt>Ciudades</dt>
+                <dd>{stats.ciudades}</dd>
+              </div>
+            </dl>
+            <p className="lp-ticket-foot">Datos reales de la comunidad GoPalermo.</p>
+          </div>
+        </section>
+
+        <section className="lp-shell lp-section" aria-labelledby="lp-cats-title">
+          <div className="lp-section-head">
+            <h2 id="lp-cats-title">¿Qué se te antoja hoy?</h2>
+            <p>Elige una categoría y descubre los locales que ya están en la app.</p>
+          </div>
+          <div className="lp-cats">
+            {CATEGORIAS.map((cat) => (
+              <AppLink
+                key={cat.href}
+                to={cat.href}
+                className="lp-cat"
+                style={{ '--cat-bg': cat.bg }}
+              >
+                <span className="lp-cat-icon">
+                  <img src={cat.icon} alt="" width="38" height="38" loading="lazy" />
+                </span>
+                <span className="lp-cat-label">{cat.label}</span>
+                <span className="lp-cat-arrow" aria-hidden="true">↗</span>
+              </AppLink>
+            ))}
+          </div>
+        </section>
+
+        <section className="lp-shell lp-section" aria-labelledby="lp-steps-title">
+          <div className="lp-section-head">
+            <h2 id="lp-steps-title">Así de fácil es pedir</h2>
+            <p>Tres pasos, sin llamadas y sin vueltas.</p>
+          </div>
+          <ol className="lp-steps">
+            <li className="lp-step">
+              <span className="lp-step-num">1</span>
+              <StoreIcon />
+              <h3>Elige tu comercio</h3>
+              <p>Explora comida, tiendas, dominicales y servicios cerca de ti.</p>
+            </li>
+            <li className="lp-step">
+              <span className="lp-step-num">2</span>
+              <BagIcon />
+              <h3>Arma tu pedido</h3>
+              <p>Agrega tus productos al carrito y confirma desde la app.</p>
+            </li>
+            <li className="lp-step">
+              <span className="lp-step-num">3</span>
+              <ScooterIcon />
+              <h3>Recíbelo y síguelo</h3>
+              <p>Sigue el estado y coordina la entrega con el comercio o mensajero.</p>
+            </li>
+          </ol>
+        </section>
+
+        <section className="lp-shell lp-section lp-featured" aria-labelledby="lp-featured-title">
+          <div className="lp-section-head lp-section-head--row">
+            <div>
+              <h2 id="lp-featured-title">Comercios que ya están en GoPalermo</h2>
+              <p>Locales reales de Palermo, listos para recibir tu pedido.</p>
+            </div>
+            <AppLink to="/comercios" className="lp-link">Ver todos →</AppLink>
+          </div>
+          {destacados.length > 0 ? (
+            <div className="lp-featured-grid">
+              {destacados.map((com, i) => (
+                <ComercioCard
+                  key={com.id}
+                  com={com}
+                  accent={i % 2 === 0 ? '#aa1c41' : '#e68457'}
+                  externalBase={APP_URL}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="lp-empty">
+              <p>Todavía estamos sumando comercios en tu ciudad.</p>
+              <AppLink to="/solicitar-registro" className="lp-link">
+                Registra tu comercio →
+              </AppLink>
+            </div>
+          )}
+        </section>
+
+        <section className="lp-shell lp-section" aria-labelledby="lp-coverage-title">
+          <div className="lp-coverage-grid">
+            <div>
+              <div className="lp-section-head">
+                <h2 id="lp-coverage-title">Palermo, más cerca.</h2>
+                <p>
+                  GoPalermo conecta tu pedido con comercios y mensajeros de tu ciudad.
+                  Una app para lo que necesitas, sin salir de casa.
+                </p>
+              </div>
+              <ul className="lp-city-list">
+                <li><span className="lp-city-pin" aria-hidden="true" />Palermo, Huila</li>
+              </ul>
+              <AppLink to="/comercios-neiva" className="lp-link">Ver comercios en Neiva →</AppLink>
+            </div>
+            <div className="lp-map" aria-hidden="true">
+              <svg className="lp-map-svg" viewBox="0 0 500 400" preserveAspectRatio="none">
+                <path
+                  d="M105 270 C 185 250, 240 165, 392 126"
+                  fill="none"
+                  stroke="rgba(255,232,180,0.62)"
+                  strokeWidth="2"
+                  strokeDasharray="8 10"
+                />
+                <circle cx="105" cy="270" r="4" fill="#ffb703" />
+                <circle cx="392" cy="126" r="4" fill="#e68457" />
+              </svg>
+              <span className="lp-map-pin lp-map-pin--palermo">Palermo</span>
+              <span className="lp-map-pin lp-map-pin--neiva">Neiva</span>
+              <p className="lp-map-note">
+                Pide y coordina la entrega con comercios y mensajeros de tu ciudad.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-shell lp-section" aria-labelledby="lp-join-title">
+          <div className="lp-section-head">
+            <h2 id="lp-join-title">Haz parte de GoPalermo</h2>
+            <p>Si tienes un negocio, ofreces servicios o quieres repartir, este es tu lugar.</p>
+          </div>
+          <div className="lp-join-grid">
+            <AppLink to="/solicitar-registro" className="lp-join-card lp-join-card--shop">
+              <span className="lp-tag">Comercios</span>
+              <h3>Recibe pedidos en tu negocio</h3>
+              <p>Registra tu restaurante, tienda o local y aparece en la app.</p>
+              <span className="lp-join-link">Registrar comercio →</span>
+            </AppLink>
+            <AppLink to="/registrar-servicio" className="lp-join-card lp-join-card--service">
+              <span className="lp-tag">Servicios</span>
+              <h3>Ofrece lo que sabes hacer</h3>
+              <p>Publica tus servicios y conecta con clientes de tu ciudad.</p>
+              <span className="lp-join-link">Ofrecer servicios →</span>
+            </AppLink>
+            <AppLink to="/registrar-domiciliario" className="lp-join-card lp-join-card--rider">
+              <span className="lp-tag">Domiciliarios</span>
+              <h3>Reparte con GoPalermo</h3>
+              <p>Recibe solicitudes de entregas y mandados en Palermo, Huila.</p>
+              <span className="lp-join-link">Quiero repartir →</span>
+            </AppLink>
+          </div>
+        </section>
+
+        <section className="lp-shell lp-section" aria-labelledby="lp-faq-title">
+          <div className="lp-faq-grid">
+            <div className="lp-section-head">
+              <h2 id="lp-faq-title">Preguntas frecuentes</h2>
+              <p>Lo que más nos preguntan antes de hacer el primer pedido.</p>
+            </div>
+            <div className="lp-faq-list">
+              {FAQS.map((f) => (
+                <details key={f.q} className="lp-faq-item">
+                  <summary>
+                    {f.q}
+                    <span className="lp-faq-icon" aria-hidden="true" />
+                  </summary>
+                  <p>{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-final" aria-labelledby="lp-final-title">
+          <div className="lp-shell lp-final-inner">
+            <p className="lp-kicker lp-kicker--light">GoPalermo</p>
+            <h2 id="lp-final-title">Tu próximo pedido está a un clic.</h2>
+            <p>
+              Ingresa para pedir, seguir tus pedidos y guardar tus comercios favoritos.
+              Si eres nuevo, crea tu cuenta en menos de un minuto.
+            </p>
+            <div className="lp-actions">
+              <AppLink to="/login" className="lp-btn lp-btn--cream">
+                Ingresar <ArrowIcon />
+              </AppLink>
+              <AppLink to="/register" className="lp-btn lp-btn--outline-light">
+                Crear cuenta
+              </AppLink>
+            </div>
+          </div>
+        </section>
       </main>
 
-      {mandadoModal && (
-        <div
-          onClick={cerrarMandado}
-          style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
-          }}>
-          <div role="dialog" aria-modal="true" aria-label="Solicitar mensajero"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: '#fff', borderRadius: 18, padding: 24, maxWidth: 420, width: '100%',
-              maxHeight: '90vh', overflow: 'auto', boxShadow: '0 25px 60px rgba(0,0,0,0.35)',
-            }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 18, color: '#5e244e' }}>🚴 Solicitar mensajero</h3>
-              <button onClick={cerrarMandado} disabled={mandadoEnviando} aria-label="Cerrar"
-                style={{ border: 'none', background: 'none', fontSize: 18, color: '#6b7280', cursor: 'pointer', minWidth: 32, minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                ✕
-              </button>
+      <footer className="lp-footer">
+        <div className="lp-shell">
+          <div className="lp-footer-grid">
+            <div className="lp-footer-brand">
+              <img src="/GoPalermoClaro.svg" alt="GoPalermo" width="244" height="39" loading="lazy" />
+              <p>Domicilios, mandados y servicios locales en Palermo, Huila.</p>
             </div>
-            <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px', lineHeight: 1.5 }}>
-              Solicita un mensajero para que haga diligencias por ti en Palermo. Acuerda la tarifa con él.
-            </p>
-
-            <label htmlFor="mandado-direccion" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
-              Dirección opcional
-            </label>
-            <input
-              id="mandado-direccion"
-              value={mandadoDireccion}
-              onChange={e => { setMandadoDireccion(e.target.value); setMandadoGeo(g => ({ ...g, error: null })); }}
-              placeholder="¿A dónde te llegamos? (barrio, puntos de referencia)"
-              style={{ width: '100%', padding: 12, border: '2px solid #e5e7eb', borderRadius: 10, boxSizing: 'border-box', fontSize: 14 }}
-            />
-
-            {!mandadoUbicacion ? (
-              <button onClick={enviarPosicionMandado} disabled={mandadoGeo.obteniendo} className="btn btn-secondary"
-                style={{ width: '100%', marginTop: 8 }}>
-                {mandadoGeo.obteniendo ? '⏳ Obteniendo tu ubicación…' : '📍 Enviar posición actual'}
-              </button>
-            ) : (
-              <div style={{
-                marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                background: '#FFF5FB', border: '2px solid #5e244e', borderRadius: 10, padding: '8px 12px',
-              }}>
-                <span style={{ fontSize: 13, color: '#5e244e', fontWeight: 600 }}>📍 Posición enviada</span>
-                <a href={mandadoUbicacion.enlace} target="_blank" rel="noreferrer"
-                  style={{ fontSize: 12, color: '#e68457', fontWeight: 600 }}>
-                  Ver mapa ↗
-                </a>
-              </div>
-            )}
-            {mandadoGeo.error && (
-              <p role="alert" style={{ fontSize: 12, color: '#B91C1C', margin: '8px 0 0' }}>{mandadoGeo.error}</p>
-            )}
-
-            {mandadoExito && (
-              <div role="status" style={{ marginTop: 12, background: '#DCFCE7', color: '#166534', padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 600 }}>
-                {mandadoExito}
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', marginTop: 20 }}>
-              <button
-                onClick={cerrarMandado}
-                disabled={mandadoEnviando}
-                style={{
-                  flex: '0 0 auto', padding: '10px 16px', fontSize: 14, fontWeight: 600,
-                  color: '#6b7280', background: 'transparent',
-                  border: '1px solid #e5e7eb', borderRadius: 10,
-                  cursor: mandadoEnviando ? 'not-allowed' : 'pointer',
-                }}
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={solicitarMandado}
-                disabled={mandadoEnviando}
-                style={{
-                  flex: 1, padding: '13px 24px', fontSize: 16, fontWeight: 700,
-                  color: 'var(--btn-gradient-text)', background: 'var(--btn-gradient)',
-                  border: 'none', borderRadius: 10,
-                  cursor: mandadoEnviando ? 'not-allowed' : 'pointer',
-                  opacity: mandadoEnviando ? 0.7 : 1,
-                  boxShadow: '0 4px 14px rgba(94,36,78,0.22)',
-                }}
-              >
-                {mandadoEnviando ? 'Enviando…' : 'Solicitar'}
-              </button>
+            <div>
+              <h3>Pide</h3>
+              <ul>
+                <li><AppLink to="/comercios">Comercios</AppLink></li>
+                <li><AppLink to="/tiendas">Tiendas</AppLink></li>
+                <li><AppLink to="/dominicales">Dominicales</AppLink></li>
+                <li><AppLink to="/servicios">Servicios</AppLink></li>
+                <li><AppLink to="/comercios-neiva">Neiva</AppLink></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Súmate</h3>
+              <ul>
+                <li><AppLink to="/solicitar-registro">Registrar comercio</AppLink></li>
+                <li><AppLink to="/registrar-servicio">Ofrecer servicios</AppLink></li>
+                <li><AppLink to="/registrar-domiciliario">Ser domiciliario</AppLink></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Legal</h3>
+              <ul>
+                <li><AppLink to="/politica-datos">Política de datos</AppLink></li>
+                <li><AppLink to="/terminos-condiciones">Términos y condiciones</AppLink></li>
+                <li><a href="mailto:sionvmx@gmail.com">Contacto</a></li>
+              </ul>
             </div>
           </div>
+          <div className="lp-footer-bottom">
+            <span>© {year} GoPalermo. Hecho en Palermo, Huila.</span>
+            <span>Orgullo palermuno</span>
+          </div>
         </div>
-      )}
+      </footer>
     </div>
   );
 }

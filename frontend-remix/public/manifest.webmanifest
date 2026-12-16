@@ -4,7 +4,7 @@
   "short_name": "GoPalermo",
   "description": "Tu plataforma de domicilios en Palermo y Neiva",
   "lang": "es",
-  "start_url": "/inicio",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

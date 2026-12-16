@@ -239,6 +239,10 @@
   gap: clamp(32px, 5vw, 64px);
 }
 
+.lp-hero-grid > * {
+  min-width: 0;
+}
+
 .lp-kicker {
   display: inline-flex;
   align-items: center;
@@ -278,6 +282,8 @@
 .lp-mark {
   position: relative;
   display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0.02em 0.18em 0.08em;
   border: 2px solid var(--lp-ink);
   border-radius: 14px;
@@ -1294,7 +1300,7 @@
   }
 
   .lp-hero-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .lp-collage {

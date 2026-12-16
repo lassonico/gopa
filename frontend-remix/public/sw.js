@@ -7,8 +7,13 @@ self.addEventListener('install', function() { self.skipWaiting(); });
 self.addEventListener('activate', function(event) { event.waitUntil(self.clients.claim()); });
 
 // Handler fetch requerido por Chrome para considerar la PWA instalable.
-// No intercepta peticiones: deja que el navegador las maneje normalmente.
-self.addEventListener('fetch', function() {});
+// La raíz abre login (también cubre instalaciones viejas con start_url "/").
+self.addEventListener('fetch', function(event) {
+  const url = new URL(event.request.url);
+  if (event.request.mode === 'navigate' && url.origin === self.location.origin && url.pathname === '/') {
+    event.respondWith(Response.redirect(new URL('/login', self.location.origin).href, 302));
+  }
+});
 
 const ICON = '/icon-192.png';
 
