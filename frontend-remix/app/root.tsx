@@ -61,11 +61,29 @@ export default function App() {
             __html: `(function(){window.__deferredInstallPrompt=window.__deferredInstallPrompt||null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;try{window.dispatchEvent(new Event('installpromptready'));}catch(_){}});window.addEventListener('appinstalled',function(){window.__deferredInstallPrompt=null;try{window.dispatchEvent(new Event('installed'));}catch(_){}});})();`,
           }}
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){window.dataLayer.push(arguments);}
+gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' });
+(function(){try{var c=JSON.parse(localStorage.getItem('gopalermo_cookies')||'null');if(c&&c.version==='2026-09'&&c.estado==='aceptadas'){gtag('consent','update',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});}}catch(e){}})();
+gtag('js', new Date());
+(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-NS2M8GRN');`,
+          }}
+        />
         <Meta />
         <Links />
         {!isLandingHost && <link rel="manifest" href="/manifest.webmanifest" />}
       </head>
       <body>
+        <noscript>
+          <iframe
+            src="https://www.googletagmanager.com/ns.html?id=GTM-NS2M8GRN"
+            height="0"
+            width="0"
+            style={{ display: 'none', visibility: 'hidden' }}
+          />
+        </noscript>
         <AuthProvider>
           <DataProvider>
             <CartProvider>

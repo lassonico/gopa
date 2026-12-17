@@ -31,6 +31,17 @@ export default function BannerCookies() {
     try {
       localStorage.setItem(CLAVE, JSON.stringify({ estado, version: VERSION_POLITICA, fecha: new Date().toISOString() }));
     } catch {}
+    try {
+      if (typeof window.gtag === 'function') {
+        const granted = estado === 'aceptadas' ? 'granted' : 'denied';
+        window.gtag('consent', 'update', {
+          ad_storage: granted,
+          ad_user_data: granted,
+          ad_personalization: granted,
+          analytics_storage: granted,
+        });
+      }
+    } catch {}
     setVisible(false);
     try { window.dispatchEvent(new Event(COOKIES_EVENT)); } catch {}
   };
