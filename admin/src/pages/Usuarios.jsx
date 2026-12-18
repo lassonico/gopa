@@ -6,6 +6,7 @@ export default function Usuarios() {
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [rol, setRol] = useState('todos');
 
   useEffect(() => {
     api.get('/users')
@@ -13,12 +14,22 @@ export default function Usuarios() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filtered = list.filter(u =>
-    u.nombre?.toLowerCase().includes(search.toLowerCase()) ||
-    u.email?.toLowerCase().includes(search.toLowerCase()) ||
-    u.id?.toLowerCase().includes(search.toLowerCase()) ||
-    u.comercioId?.toLowerCase().includes(search.toLowerCase())
-  );
+  const roles = [...new Set(list.map(u => u.rol).filter(Boolean))].sort();
+  const counts = list.reduce((acc, u) => {
+    if (u.rol) acc[u.rol] = (acc[u.rol] || 0) + 1;
+    return acc;
+  }, {});
+
+  const filtered = list.filter(u => {
+    if (rol !== 'todos' && u.rol !== rol) return false;
+    const q = search.toLowerCase();
+    return (
+      u.nombre?.toLowerCase().includes(q) ||
+      u.email?.toLowerCase().includes(q) ||
+      u.id?.toLowerCase().includes(q) ||
+      u.comercioId?.toLowerCase().includes(q)
+    );
+  });
 
   const formatDate = (dateStr) => dateStr ? new Date(dateStr).toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
 
@@ -43,13 +54,29 @@ return (
     <div>
       <div className="admin-header">
         <h1>Usuarios</h1>
-        <input
-          type="text"
-          placeholder="Buscar por nombre, email, ID o comercioId..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #e5e7eb', width: '100%', maxWidth: 400 }}
-        />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+          <input
+            type="text"
+            placeholder="Buscar por nombre, email, ID o comercioId..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #e5e7eb', flex: '1 1 240px', maxWidth: 400 }}
+          />
+          <select
+            value={rol}
+            onChange={e => setRol(e.target.value)}
+            aria-label="Filtrar por rol"
+            style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', cursor: 'pointer' }}
+          >
+            <option value="todos">Todos los roles ({list.length})</option>
+            {roles.map(r => (
+              <option key={r} value={r}>{formatRole(r)} ({counts[r] || 0})</option>
+            ))}
+          </select>
+        </div>
+        <p style={{ fontSize: 12, color: '#9ca3af', margin: '8px 0 0' }}>
+          {filtered.length} usuario{filtered.length === 1 ? '' : 's'}
+        </p>
       </div>
       
       <div className="table-container" style={{ overflowX: 'auto' }}>
