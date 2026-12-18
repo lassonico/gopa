@@ -207,6 +207,91 @@ describe('Comercios - toggle activo', () => {
   });
 });
 
+describe('Comercios - retirar negocio', () => {
+  const csrf = 'dGVzdC1yZXRpcmFy';
+  const csrfHeaders = { Cookie: `csrf_token=${csrf}`, 'x-csrf-token': csrf };
+
+  it('permite al comercio retirar su negocio y desactiva su cuenta', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-retiro-propio', nombreNegocio: 'Retiro Propio', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado', horarios: 'Lun-Dom 0 - 24',
+    });
+    await repo.create('Usuarios', {
+      id: 'u-retiro-propio', nombre: 'Dueño', email: 'retiro@test.com',
+      rol: 'comercio', comercioId: 'c-retiro-propio', activo: 'true', refreshToken: 'rt-activo',
+    });
+
+    const token = global.generateTestToken({ id: 'u-retiro-propio', rol: 'comercio', comercioId: 'c-retiro-propio' });
+    const res = await request(app)
+      .put('/api/comercios/c-retiro-propio/retirar')
+      .set('Authorization', `Bearer ${token}`)
+      .set(csrfHeaders);
+
+    expect(res.status).toBe(200);
+    expect(res.body.estado).toBe('retirado');
+
+    const comercio = await repo.findById('Comercios', 'c-retiro-propio');
+    expect(comercio.estado).toBe('retirado');
+    expect(comercio.activo).toBe('false');
+
+    const user = await repo.findById('Usuarios', 'u-retiro-propio');
+    expect(user.activo).toBe('false');
+    expect(user.refreshToken).toBe('');
+
+    const lista = await request(app).get('/api/comercios');
+    expect(lista.body.some(c => c.id === 'c-retiro-propio')).toBe(false);
+
+    const detalle = await request(app).get('/api/comercios/c-retiro-propio');
+    expect(detalle.status).toBe(404);
+  });
+
+  it('impide a un comercio retirar el negocio de otro', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-retiro-ajeno', nombreNegocio: 'Ajeno', nombrePropietario: 'P',
+      telefono: '300', activo: 'true', estado: 'aprobado',
+    });
+
+    const token = global.generateTestToken({ rol: 'comercio', comercioId: 'c-propio-otro' });
+    const res = await request(app)
+      .put('/api/comercios/c-retiro-ajeno/retirar')
+      .set('Authorization', `Bearer ${token}`)
+      .set(csrfHeaders);
+
+    expect(res.status).toBe(403);
+    const comercio = await repo.findById('Comercios', 'c-retiro-ajeno');
+    expect(comercio.estado).toBe('aprobado');
+    expect(comercio.activo).toBe('true');
+  });
+
+  it('admin puede restaurar un comercio retirado y reactiva su cuenta', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Comercios', {
+      id: 'c-retiro-restaurar', nombreNegocio: 'Restaurar', nombrePropietario: 'P',
+      telefono: '300', activo: 'false', estado: 'retirado',
+    });
+    await repo.create('Usuarios', {
+      id: 'u-retiro-restaurar', nombre: 'Dueño', email: 'restaurar@test.com',
+      rol: 'comercio', comercioId: 'c-retiro-restaurar', activo: 'false', refreshToken: '',
+    });
+
+    const res = await request(app)
+      .put('/api/comercios/c-retiro-restaurar/aprobar')
+      .set('Authorization', `Bearer ${global.generateAdminToken()}`);
+
+    expect(res.status).toBe(200);
+    const comercio = await repo.findById('Comercios', 'c-retiro-restaurar');
+    expect(comercio.estado).toBe('aprobado');
+    expect(comercio.activo).toBe('true');
+    const user = await repo.findById('Usuarios', 'u-retiro-restaurar');
+    expect(user.activo).toBe('true');
+  });
+});
+
 describe('Comercios - ownership de mutaciones', () => {
   it('impide a un comercio togglear otro comercio', async () => {
     const app = buildApp();

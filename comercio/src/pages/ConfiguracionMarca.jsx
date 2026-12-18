@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
+import ConfirmModal from '../components/ConfirmModal';
 import api, { comercio as comercioApi } from '../services/api';
 export default function ConfiguracionMarca() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [logoUrl, setLogoUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -13,6 +16,9 @@ export default function ConfiguracionMarca() {
   const [fachadaUrl, setFachadaUrl] = useState('');
   const [fachadaMessage, setFachadaMessage] = useState(null);
   const [guardandoFachada, setGuardandoFachada] = useState(false);
+  const [showRetirar, setShowRetirar] = useState(false);
+  const [retirando, setRetirando] = useState(false);
+  const [retirarError, setRetirarError] = useState(null);
   const [editor, setEditor] = useState(null); // { src, iw, ih, zoom, tx, ty, cw, ch }
   const marcoRef = useRef(null);
   const arrastreRef = useRef(null);
@@ -54,6 +60,22 @@ export default function ConfiguracionMarca() {
       setEmpaqueMessage({ type: 'error', text: e.response?.data?.error || 'Error guardando configuración de empaque' });
     } finally {
       setGuardandoEmpaque(false);
+    }
+  };
+
+  const retirarNegocio = async () => {
+    setRetirando(true);
+    setRetirarError(null);
+    try {
+      await api.put(`/comercios/${user.comercioId}/retirar`);
+      setShowRetirar(false);
+      logout();
+      navigate('/login', { replace: true });
+    } catch (e) {
+      setShowRetirar(false);
+      setRetirarError(e.response?.data?.error || 'No se pudo quitar el negocio. Intenta de nuevo.');
+    } finally {
+      setRetirando(false);
     }
   };
 
@@ -449,6 +471,39 @@ export default function ConfiguracionMarca() {
           </button>
         </div>
       </div>
+
+      <div className="card" style={{ padding: 24, marginTop: 16, border: '1px solid #FCA5A5', background: '#FEF2F2' }}>
+        <h2 style={{ marginBottom: 12, color: '#991B1B' }}>Zona de peligro</h2>
+        <p style={{ color: '#7F1D1D', marginBottom: 16, fontSize: 14, lineHeight: 1.5 }}>
+          Si quitas tu negocio de la app, dejará de aparecer en el listado público, no recibirás pedidos y se desactivará el acceso al panel. Los pedidos existentes se conservan por obligación legal. Para volver a publicarlo, contacta al equipo de GoPalermo.
+        </p>
+        {retirarError && (
+          <div role="alert" style={{ marginBottom: 16, padding: 12, borderRadius: 8, background: '#FEE2E2', color: '#991B1B', fontSize: 13 }}>
+            {retirarError}
+          </div>
+        )}
+        <button
+          onClick={() => { setRetirarError(null); setShowRetirar(true); }}
+          disabled={retirando}
+          style={{
+            background: '#991B1B', color: '#fff', border: 'none', borderRadius: 10,
+            padding: '12px 20px', fontSize: 14, fontWeight: 700, cursor: 'pointer', minHeight: 48
+          }}
+        >
+          {retirando ? 'Procesando...' : 'Quitar mi negocio de la app'}
+        </button>
+      </div>
+
+      <ConfirmModal
+        show={showRetirar}
+        title="Quitar mi negocio de la app"
+        message="Tu negocio dejará de aparecer en la app, no podrás recibir pedidos y se cerrará tu sesión. Los pedidos existentes se conservan. ¿Quieres continuar?"
+        confirmLabel="Sí, quitar mi negocio"
+        confirmColor="#991B1B"
+        loading={retirando}
+        onConfirm={retirarNegocio}
+        onCancel={() => { if (!retirando) setShowRetirar(false); }}
+      />
     </div>
   );
 }

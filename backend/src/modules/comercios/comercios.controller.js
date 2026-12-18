@@ -77,7 +77,9 @@ exports.getPendientes = async (req, res, next) => {
 exports.getById = async (req, res, next) => {
   try {
     const comercio = await repository.findById(SHEET, req.params.id);
-    if (!comercio) return res.status(404).json({ error: 'Comercio no encontrado' });
+    if (!comercio || comercio.estado === 'retirado') {
+      return res.status(404).json({ error: 'Comercio no encontrado' });
+    }
     res.json(aPublico(conEstadoAbierto(comercio)));
   } catch (error) {
     next(error);
@@ -159,6 +161,26 @@ exports.toggleActivo = async (req, res, next) => {
     const nuevoEstado = comercio.activo === 'true' ? 'false' : 'true';
     await repository.update(SHEET, req.params.id, { activo: nuevoEstado });
     res.json({ message: `Comercio ${nuevoEstado === 'true' ? 'activado' : 'desactivado'}`, activo: nuevoEstado });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.retirar = async (req, res, next) => {
+  try {
+    if (!autorizarComercio(req, res)) return;
+    const comercio = await repository.findById(SHEET, req.params.id);
+    if (!comercio) return res.status(404).json({ error: 'Comercio no encontrado' });
+    if (comercio.estado === 'retirado') {
+      return res.json({ message: 'El negocio ya está retirado de la app', estado: 'retirado' });
+    }
+    await repository.update(SHEET, req.params.id, { estado: 'retirado', activo: 'false' });
+    const users = await repository.findAll('Usuarios');
+    const vinculados = users.filter(u => u.rol === 'comercio' && u.comercioId === req.params.id);
+    await Promise.all(vinculados.map(u =>
+      repository.update('Usuarios', u.id, { activo: 'false', refreshToken: '' })
+    ));
+    res.json({ message: 'Tu negocio fue retirado de la app', estado: 'retirado' });
   } catch (error) {
     next(error);
   }
@@ -333,7 +355,19 @@ exports.updateHorarios = async (req, res, next) => {
 
 exports.aprobar = async (req, res, next) => {
   try {
-    await repository.update(SHEET, req.params.id, { estado: 'aprobado' });
+    const comercio = await repository.findById(SHEET, req.params.id);
+    if (!comercio) return res.status(404).json({ error: 'Comercio no encontrado' });
+    const estabaRetirado = comercio.estado === 'retirado';
+    await repository.update(SHEET, req.params.id, estabaRetirado
+      ? { estado: 'aprobado', activo: 'true' }
+      : { estado: 'aprobado' });
+    if (estabaRetirado) {
+      const users = await repository.findAll('Usuarios');
+      const vinculados = users.filter(u => u.rol === 'comercio' && u.comercioId === req.params.id);
+      await Promise.all(vinculados.map(u =>
+        repository.update('Usuarios', u.id, { activo: 'true' })
+      ));
+    }
     res.json({ message: 'Comercio aprobado' });
   } catch (error) {
     next(error);

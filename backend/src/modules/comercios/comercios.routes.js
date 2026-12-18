@@ -35,6 +35,7 @@ router.put('/:id', authenticate, authorize('comercio', 'admin'), validate(schema
 router.put('/:id/aprobar', authenticate, authorize('admin'), controller.aprobar);
 router.put('/:id/rechazar', authenticate, authorize('admin'), controller.rechazar);
 router.put('/:id/toggle-activo', authenticate, authorize('admin', 'comercio'), controller.toggleActivo);
+router.put('/:id/retirar', authenticate, authorize('comercio', 'admin'), doubleSubmitCsrf, controller.retirar);
 router.post('/:id/reset-password', authenticate, authorize('admin'), controller.resetPasswordAdmin);
 router.put('/:id/horarios', authenticate, authorize('comercio', 'admin'), controller.updateHorarios);
 router.delete('/:id', authenticate, authorize('admin'), controller.delete);
