@@ -83,6 +83,38 @@ export function validateSolicitud(form) {
   return null;
 }
 
+export const MIN_PRODUCTOS_SOLICITUD = 4;
+
+export function validarProductosSolicitud(productos) {
+  const lista = Array.isArray(productos) ? productos : [];
+  if (lista.length < MIN_PRODUCTOS_SOLICITUD) {
+    return {
+      valido: false,
+      mensaje: `Agrega al menos ${MIN_PRODUCTOS_SOLICITUD} productos para enviar la solicitud.`,
+      errores: {},
+    };
+  }
+  const errores = {};
+  let mensaje = '';
+  lista.forEach((p, idx) => {
+    const e = {};
+    if (String(p?.imagen || '') === 'uploading') e.imagen = 'Espera a que termine de subir la imagen.';
+    if (String(p?.nombre || '').trim().length < 2) e.nombre = 'Completa el nombre.';
+    if (!String(p?.descripcion || '').trim()) e.descripcion = 'Agrega una descripción.';
+    if (!String(p?.categoria || '').trim()) e.categoria = 'Selecciona una categoría.';
+    const precio = Number(p?.precio);
+    if (!Number.isFinite(precio) || precio <= 0) e.precio = 'El precio debe ser mayor a 0.';
+    else if (precio > 99999999) e.precio = 'Precio demasiado alto.';
+    if (Object.keys(e).length) {
+      errores[idx] = e;
+      const campo = Object.keys(e)[0];
+      if (!mensaje) mensaje = `Producto ${idx + 1}: ${e[campo]}`;
+    }
+  });
+  if (mensaje) return { valido: false, mensaje, errores };
+  return { valido: true, mensaje: '', errores: {} };
+}
+
 export function validarCampoSolicitud(name, value, form) {
   switch (name) {
     case 'nombreNegocio': {

@@ -11,6 +11,12 @@ function buildApp() {
   return app;
 }
 
+const productosValidos = () => [1, 2, 3, 4].map(i => ({
+  nombre: `Producto ${i}`,
+  descripcion: `Descripción del producto ${i}`,
+  precio: 5000 * i,
+}));
+
 async function contactoVerificado(repo, email, telefono = '3001234567') {
   const jwt = (await import('jsonwebtoken')).default;
   await repo.create('Verificaciones', {
@@ -38,6 +44,7 @@ describe('Solicitudes - registro-comercio (público)', () => {
         direccion: 'Calle 10 #20-30',
         email: 'pan@test.com',
         pruebaSms,
+        productos: productosValidos(),
       });
 
     expect(res.status).toBe(201);
@@ -68,8 +75,64 @@ describe('Solicitudes - registro-comercio (público)', () => {
         direccion: 'Calle 1 #1-1',
         email: 'sinverificar@test.com',
         pruebaSms: 'invalido',
+        productos: productosValidos(),
       });
     expect(res.status).toBe(400);
+  });
+
+  it('rechaza 400 con menos de 4 productos', async () => {
+    const app = buildApp();
+    const res = await request(app)
+      .post('/api/solicitudes/registro-comercio')
+      .send({
+        nombreNegocio: 'Pocos Productos',
+        nombrePropietario: 'Nadie',
+        telefono: '3000000000',
+        direccion: 'Calle 1 #1-1',
+        email: 'pocos@test.com',
+        pruebaSms: 'invalido',
+        productos: productosValidos().slice(0, 3),
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.details).toContain('al menos 4');
+  });
+
+  it('rechaza 400 si un producto tiene precio 0', async () => {
+    const app = buildApp();
+    const productos = productosValidos();
+    productos[0].precio = 0;
+    const res = await request(app)
+      .post('/api/solicitudes/registro-comercio')
+      .send({
+        nombreNegocio: 'Precio Cero',
+        nombrePropietario: 'Nadie',
+        telefono: '3000000000',
+        direccion: 'Calle 1 #1-1',
+        email: 'precio0@test.com',
+        pruebaSms: 'invalido',
+        productos,
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.details).toContain('mayor a 0');
+  });
+
+  it('rechaza 400 si un producto no tiene descripción', async () => {
+    const app = buildApp();
+    const productos = productosValidos();
+    productos[1].descripcion = '   ';
+    const res = await request(app)
+      .post('/api/solicitudes/registro-comercio')
+      .send({
+        nombreNegocio: 'Sin Descripción',
+        nombrePropietario: 'Nadie',
+        telefono: '3000000000',
+        direccion: 'Calle 1 #1-1',
+        email: 'sindesc@test.com',
+        pruebaSms: 'invalido',
+        productos,
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.details).toContain('Descripción requerida');
   });
 
   it('notifica al admin al crear la solicitud', async () => {
@@ -87,6 +150,7 @@ describe('Solicitudes - registro-comercio (público)', () => {
         direccion: 'Av 1 #2-3',
         email: 'xyz@test.com',
         pruebaSms,
+        productos: productosValidos(),
       });
 
     const notificaciones = await notifRepo.findAll('Notificaciones');
@@ -171,6 +235,7 @@ describe('Solicitudes - aprobación/rechazo (admin)', () => {
         direccion: 'Calle 1 #2-3',
         email,
         pruebaSms,
+        productos: productosValidos(),
       });
     return res.body.id;
   }
@@ -285,6 +350,7 @@ describe('Solicitudes - protección contra duplicados (público)', () => {
     nombrePropietario: 'Duplicado',
     telefono: '3200000000',
     direccion: 'Calle 9 #9-9',
+    productos: productosValidos(),
   };
 
   it('rechaza 409 si ya hay una solicitud pendiente con el mismo correo', async () => {

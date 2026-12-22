@@ -69,11 +69,15 @@ const listaFlexible = z.union([
 
 const productoSolicitudSchema = z.object({
   nombre: z.string().min(2, 'Nombre del producto muy corto').max(100, 'Máximo 100 caracteres').transform(s => String(s).trim().slice(0, 100)),
-  descripcion: z.string().max(3000, 'Descripción demasiado larga').optional().or(z.literal('')).transform(v => v ? String(v).trim().slice(0, 300) : ''),
+  descripcion: z.string({ required_error: 'Descripción requerida', invalid_type_error: 'Descripción requerida' })
+    .trim()
+    .min(1, 'Descripción requerida')
+    .max(3000, 'Descripción demasiado larga')
+    .transform(v => v.slice(0, 300)),
   precio: z.union([
-    z.number().min(0, 'Precio inválido').max(99999999, 'Precio demasiado alto'),
-    z.string().regex(/^\d*\.?\d+$/, 'Precio inválido')
-  ]).transform(v => Number(v) || 0),
+    z.number().max(99999999, 'Precio demasiado alto'),
+    z.string().max(20, 'Precio inválido').regex(/^\d*\.?\d+$/, 'Precio inválido')
+  ]).transform(v => Number(v) || 0).refine(n => n > 0, 'El precio debe ser mayor a 0'),
   categoria: z.string().max(100).optional().or(z.literal('')).transform(v => v ? String(v).trim().slice(0, 100) : ''),
   imagen: z.string().url('Imagen inválida').max(2000).optional().or(z.literal('')),
   emoji: z.string().max(10).optional().or(z.literal('')),
@@ -100,7 +104,7 @@ const solicitarComercioSchema = z.object({
   tieneCarta: z.boolean().optional(),
   logo: z.string().url('Logo inválido').max(2000).optional().or(z.literal('')),
   fachada: z.string().url('Fachada inválida').max(2000).optional().or(z.literal('')),
-  productos: z.array(productoSolicitudSchema).max(100).optional(),
+  productos: z.array(productoSolicitudSchema).min(4, 'Agrega al menos 4 productos').max(100),
   ciudad: z.enum(['palermo', 'neiva']).optional().default('palermo'),
   declaraDerechos: z.boolean().optional(),
   email: z.string().email('Correo de contacto inválido').max(255).toLowerCase().optional().or(z.literal('')),

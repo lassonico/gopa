@@ -101,6 +101,11 @@ describe('Comercios - consultas públicas', () => {
       nombrePropietario: 'Ana',
       telefono: '3101112222',
       direccion: 'Calle 5',
+      productos: [1, 2, 3, 4].map(i => ({
+        nombre: `Producto ${i}`,
+        descripcion: `Descripción ${i}`,
+        precio: 3000 * i,
+      })),
     });
 
     expect(res.status).toBe(201);

@@ -8,7 +8,7 @@ import HorariosSelector, { planPorDefecto, serializarPlan } from '../components/
 import Turnstile, { TURNSTILE_ENABLED } from '../components/Turnstile';
 import Loader from '../components/Loader';
 import { useToast } from '../components/Toast';
-import { validateSolicitud, validarCampoSolicitud } from '../utils/validation';
+import { validateSolicitud, validarCampoSolicitud, validarProductosSolicitud } from '../utils/validation';
 import { esCategoriaTienda, CONSUMO_SUBS, TIENDAS_SUBS } from '../utils/tiendas';
 
 export default function SolicitarRegistro() {
@@ -164,6 +164,7 @@ export default function SolicitarRegistro() {
   const hayImagenes = productos.some(p => p.imagen && p.imagen !== 'uploading')
     || !!form.logo || !!form.fachada || !!form.cartaImagen;
   const [errores, setErrores] = useState({});
+  const [erroresProductos, setErroresProductos] = useState({});
   const [tocados, setTocados] = useState({});
   const [cuentaAtras, setCuentaAtras] = useState(6);
   const [grupoCategoria, setGrupoCategoria] = useState('');
@@ -374,7 +375,11 @@ export default function SolicitarRegistro() {
         tallas: Array.isArray(p.tallas) ? p.tallas.join(', ') : (p.tallas || ''),
         colores: Array.isArray(p.colores) ? p.colores.join(', ') : (p.colores || ''),
       })));
-      toast.success(`Se detectaron ${data.total} productos con imágenes. Revísalos y edita si es necesario.`);
+      setErroresProductos({});
+      const cantidad = data.productos.length;
+      toast.success(cantidad < 4
+        ? `Se detectaron ${cantidad} producto(s). Recuerda completar mínimo 4 para enviar la solicitud.`
+        : `Se detectaron ${cantidad} productos con imágenes. Revísalos y edita si es necesario.`);
     } catch (err) {
       toast.error(err.response?.data?.error || 'No se pudo analizar la carta con IA.');
     } finally {
@@ -383,6 +388,7 @@ export default function SolicitarRegistro() {
   };
 
   const agregarProducto = () => {
+    setErroresProductos({});
     setProductos(ps => [...ps, { 
       id: `prod-${Date.now()}-${ps.length}`, 
       nombre: '', descripcion: '', precio: 0, categoria: 'otras', imagen: '', emoji: '🍴',
@@ -392,9 +398,17 @@ export default function SolicitarRegistro() {
 
   const actualizarProducto = (idx, campo, valor) => {
     setProductos(ps => ps.map((p, i) => i === idx ? { ...p, [campo]: valor } : p));
+    setErroresProductos(prev => {
+      if (!prev[idx]?.[campo]) return prev;
+      const copia = { ...prev, [idx]: { ...prev[idx] } };
+      delete copia[idx][campo];
+      if (Object.keys(copia[idx]).length === 0) delete copia[idx];
+      return copia;
+    });
   };
 
   const eliminarProducto = (idx) => {
+    setErroresProductos({});
     setProductos(ps => ps.filter((_, i) => i !== idx));
   };
 
@@ -481,6 +495,7 @@ export default function SolicitarRegistro() {
     setError('');
     setSuccess(false);
     setErrores({});
+    setErroresProductos({});
     setTocados({});
     try { turnstileRef.current?.reset(); } catch {}
     setTurnstileToken('');
@@ -497,6 +512,9 @@ export default function SolicitarRegistro() {
     setErrores(er => ({ ...er, ...todosErrores }));
     const errorMsg = validateSolicitud(form);
     if (errorMsg) { toast.error(errorMsg); return; }
+    const vProductos = validarProductosSolicitud(productos);
+    setErroresProductos(vProductos.errores || {});
+    if (!vProductos.valido) { toast.error(vProductos.mensaje); return; }
     if (!emailVerificado) { toast.error('Debes verificar tu correo de contacto.'); return; }
     if (!smsVerificado || !pruebaSms) { toast.error('Debes verificar tu teléfono con el código SMS.'); return; }
     if (!aceptaTerminos) { toast.error('Debes aceptar los Términos y Condiciones y la Política de Privacidad.'); return; }
@@ -513,17 +531,17 @@ export default function SolicitarRegistro() {
         pruebaSms,
         dominical: grupoCategoria === 'dominicales' ? 'true' : 'false',
         declaraDerechos: hayImagenes ? declaraDerechos : false,
-        productos: productos
-          .filter(p => p.nombre.trim() && p.imagen !== 'uploading')
-          .map(p => ({ 
-            ...p, 
-            nombre: p.nombre.trim(), 
-            precio: Number(p.precio) || 0,
-            imagen: p.imagen === 'uploading' ? '' : (p.imagen || ''),
-            emoji: p.emoji || '🍴',
-            tallas: String(p.tallas || '').split(',').map(s => s.trim()).filter(Boolean),
-            colores: String(p.colores || '').split(',').map(s => s.trim()).filter(Boolean)
-          })),
+        productos: productos.map(p => ({ 
+          ...p, 
+          nombre: p.nombre.trim(), 
+          descripcion: String(p.descripcion || '').trim(),
+          precio: Number(p.precio),
+          categoria: p.categoria || 'otras',
+          imagen: p.imagen === 'uploading' ? '' : (p.imagen || ''),
+          emoji: p.emoji || '🍴',
+          tallas: String(p.tallas || '').split(',').map(s => s.trim()).filter(Boolean),
+          colores: String(p.colores || '').split(',').map(s => s.trim()).filter(Boolean)
+        })),
         turnstileToken,
       };
       const { data } = await comercios.solicitarRegistro(dataToSend);
@@ -553,6 +571,17 @@ export default function SolicitarRegistro() {
       return { ...inputStyle, border: '1px solid #f87171', background: '#fef2f2', color: '#991b1b' };
     }
     return inputStyle;
+  };
+
+  const estiloCampoProducto = (idx, campo) => {
+    if (erroresProductos[idx]?.[campo]) {
+      return { ...inputStyle, padding: '10px 12px', border: '1px solid #f87171', background: '#fef2f2' };
+    }
+    return { ...inputStyle, padding: '10px 12px' };
+  };
+
+  const estiloErrorProducto = {
+    margin: '0', fontSize: 11, color: '#dc2626', fontWeight: 500,
   };
 
   const mensajeError = (name) => {
@@ -863,16 +892,21 @@ export default function SolicitarRegistro() {
 
           <div style={{ marginTop: 16, borderTop: '1px solid #f3e2d3', paddingTop: 12 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: '#5E244E', marginBottom: 4 }}>
-              Productos del negocio (opcional)
+              Productos del negocio (mínimo 4) *
             </div>
             <p style={{ fontSize: 12, color: '#666', margin: '0 0 12px' }}>
-              {productos.length > 0
-                ? `Tienes ${productos.length} producto(s) — revisa, edita o elimina:`
-                : 'Sin carta puedes agregar tus productos manualmente aquí:'}
+              {productos.length >= 4
+                ? `Tienes ${productos.length} producto(s) — revisa que todos tengan nombre, descripción y precio mayor a 0:`
+                : `Llevas ${productos.length} de 4 productos. Agrega al menos 4; cada uno debe tener nombre, descripción y precio mayor a 0 (la imagen es opcional).`}
             </p>
+            {Object.keys(erroresProductos).length > 0 && (
+              <div role="alert" style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 8, background: '#FEE2E2', color: '#991B1B', fontSize: 12 }}>
+                Revisa los productos marcados en rojo antes de enviar.
+              </div>
+            )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {productos.map((p, idx) => (
-                  <div key={p.id} style={{ background: '#fff', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, border: '1px solid #f0e5eb' }}>
+                  <div key={p.id} style={{ background: '#fff', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, border: erroresProductos[idx] ? '1px solid #FCA5A5' : '1px solid #f0e5eb' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       {p.imagen && p.imagen !== 'uploading' ? (
                         <img src={p.imagen} alt="" style={{ width: 48, height: 48, borderRadius: 6, objectFit: 'cover', border: '1px solid #e5e7eb' }} />
@@ -893,30 +927,38 @@ export default function SolicitarRegistro() {
                             background: p.imagen ? '#F0FDF4' : '#fff', border: p.imagen ? '1px solid #BBF7D0' : '1px dashed #5E244E',
                             borderRadius: 8, padding: '10px 12px', cursor: 'pointer', minHeight: 44,
                           }}>
-                            {p.imagen ? '✅ Imagen lista — toca para cambiarla' : '📷 Subir imagen del producto'}
+                            {p.imagen ? '✅ Imagen lista — toca para cambiarla' : '📷 Subir imagen del producto (opcional)'}
                             <input type="file" accept="image/*" onChange={e => handleProductImage(idx, e)} style={{ display: 'none' }} />
                           </label>
+                        )}
+                        {erroresProductos[idx]?.imagen && (
+                          <p role="alert" style={estiloErrorProducto}>{erroresProductos[idx].imagen}</p>
                         )}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input value={p.nombre} onChange={e => actualizarProducto(idx, 'nombre', e.target.value)}
-                        placeholder="Nombre del producto" maxLength={100}
-                        style={{ ...inputStyle, padding: '10px 12px', flex: 2 }} />
+                        placeholder="Nombre del producto *" maxLength={100}
+                        aria-invalid={!!erroresProductos[idx]?.nombre}
+                        style={{ ...estiloCampoProducto(idx, 'nombre'), flex: 2 }} />
                       <input value={p.precio} onChange={e => actualizarProducto(idx, 'precio', e.target.value.replace(/[^\d.]/g, ''))}
-                        placeholder="Precio" inputMode="numeric"
-                        style={{ ...inputStyle, padding: '10px 12px', flex: 1 }} />
+                        placeholder="Precio *" inputMode="numeric"
+                        aria-invalid={!!erroresProductos[idx]?.precio}
+                        style={{ ...estiloCampoProducto(idx, 'precio'), flex: 1 }} />
                       <button type="button" onClick={() => eliminarProducto(idx)} title="Eliminar"
                         style={{ background: '#FEF2F2', color: '#991B1B', border: '1px solid #FCA5A5', borderRadius: 8, width: 40, cursor: 'pointer', flexShrink: 0 }}>
                         ✕
                       </button>
                     </div>
+                    {erroresProductos[idx]?.nombre && <p role="alert" style={estiloErrorProducto}>⚠ {erroresProductos[idx].nombre}</p>}
+                    {erroresProductos[idx]?.precio && <p role="alert" style={estiloErrorProducto}>⚠ {erroresProductos[idx].precio}</p>}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input value={p.descripcion} onChange={e => actualizarProducto(idx, 'descripcion', e.target.value)}
-                        placeholder="Descripción (opcional)" maxLength={300}
-                        style={{ ...inputStyle, padding: '10px 12px', flex: 2 }} />
+                        placeholder="Descripción *" maxLength={300}
+                        aria-invalid={!!erroresProductos[idx]?.descripcion}
+                        style={{ ...estiloCampoProducto(idx, 'descripcion'), flex: 2 }} />
                       <select value={p.categoria} onChange={e => actualizarProducto(idx, 'categoria', e.target.value)}
-                        style={{ ...inputStyle, padding: '10px 12px', flex: 1 }}>
+                        style={{ ...estiloCampoProducto(idx, 'categoria'), flex: 1 }}>
                         <option value="entradas">Entradas</option>
                         <option value="platos fuertes">Platos fuertes</option>
                         <option value="acompañamientos">Acompañamientos</option>
@@ -927,6 +969,8 @@ export default function SolicitarRegistro() {
                         <option value="otras">Otras</option>
                       </select>
                     </div>
+                    {erroresProductos[idx]?.descripcion && <p role="alert" style={estiloErrorProducto}>⚠ {erroresProductos[idx].descripcion}</p>}
+                    {erroresProductos[idx]?.categoria && <p role="alert" style={estiloErrorProducto}>⚠ {erroresProductos[idx].categoria}</p>}
                     {esTienda && (
                       <div style={{ display: 'flex', gap: 8 }}>
                         <input value={p.tallas || ''} onChange={e => actualizarProducto(idx, 'tallas', e.target.value)}
