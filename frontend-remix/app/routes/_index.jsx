@@ -118,7 +118,7 @@ export const meta = ({ data }) => {
       origin,
       title: 'GoPalermo — La app de domicilios de los palermunos en Palermo, Huila',
       description:
-        'La app de domicilios de los palermunos: restaurantes, tiendas, dominicales, servicios y mandados express en Palermo, Huila. Pide local y sigue tu pedido.',
+        'GoPalermo es la app de domicilios de los palermunos: restaurantes, tiendas, dominicales, servicios y mandados express en Palermo, Huila. Pide local y sigue tu pedido.',
       path: '/',
       image: '/logoGoPa.png',
       jsonLd: [
@@ -249,7 +249,7 @@ export default function Landing() {
             <div>
               <p className="lp-kicker">Palermo · Huila</p>
               <h1 id="lp-hero-title">
-                La app de Domicilios de los <span className="lp-mark">Palermunos,</span> Todo en un solo lugar.
+                GoPalermo: la app de <span className="lp-mark">domicilios</span> de los palermunos.
               </h1>
               <p className="lp-lede">
                 Restaurantes, tiendas, dominicales, servicios y mandados express con comercios y

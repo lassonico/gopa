@@ -27,6 +27,7 @@ export function organizationJsonLd(origin) {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: SITE_NAME,
+    alternateName: ['Go Palermo', 'DomiPalermo'],
     url: absoluteUrl(origin, '/'),
     logo: absoluteUrl(origin, '/logoGoPa.png'),
     sameAs: [],
@@ -42,6 +43,7 @@ export function websiteJsonLd(origin) {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: SITE_NAME,
+    alternateName: ['Go Palermo', 'DomiPalermo'],
     url: absoluteUrl(origin, '/'),
     inLanguage: 'es-CO',
     potentialAction: {
