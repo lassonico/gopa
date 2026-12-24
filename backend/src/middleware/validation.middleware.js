@@ -219,7 +219,7 @@ const createPedidoSchema = z.object({
   })).min(1),
   direccionEntrega: z.string().min(5).max(200),
   referencia: z.string().max(200).optional().or(z.literal('')),
-  metodoPago: z.enum(['efectivo', 'tarjeta', 'transferencia', 'pse', 'enlace']),
+  metodoPago: z.enum(['efectivo', 'tarjeta', 'tarjeta_online', 'transferencia', 'pse', 'enlace']),
   notas: z.string().max(500).optional().or(z.literal('')),
 });
 

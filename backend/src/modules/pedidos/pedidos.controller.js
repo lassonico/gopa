@@ -7,6 +7,15 @@ const { cola } = require('../../services/cola.service');
 const SHEET = 'Pedidos';
 
 const ESTADOS = ['pendiente', 'programado', 'confirmado', 'en preparación', 'recogido', 'en camino', 'entregado', 'cancelado'];
+const METODOS_PAGO_ONLINE = ['pse', 'tarjeta_online', 'enlace'];
+
+const esPagoOnline = (metodoOpedido) => {
+  const metodo = typeof metodoOpedido === 'string' ? metodoOpedido : metodoOpedido?.metodoPago;
+  return METODOS_PAGO_ONLINE.includes(metodo);
+};
+
+const pagoOnlineSinConfirmar = (pedido) =>
+  esPagoOnline(pedido) && pedido?.pagoEstado !== 'completado';
 
 // Job: activar programados cuya hora llegó (pasan a pendiente + avisa al comercio)
 exports.activarProgramados = async () => {
@@ -15,6 +24,8 @@ exports.activarProgramados = async () => {
     let activados = 0;
     for (const p of lista) {
       if (!p.fechaProgramada || new Date(p.fechaProgramada).getTime() > Date.now()) continue;
+      // Un programado con pago en línea no entra a cocina hasta que se pague.
+      if (pagoOnlineSinConfirmar(p)) continue;
       await repository.update(SHEET, p.id, { estado: 'pendiente' });
       activados++;
       await notificarComercio(p.comercioId, 'Pedido programado listo 📅', `El pedido #${p.id.slice(0, 8)} programado ya entró a cocina`, { tipo: 'pedido', pedidoId: p.id });
@@ -60,7 +71,7 @@ exports.getAll = async (req, res, next) => {
       // que todavía no tienen repartidor. Una vez aceptados pasan a "asignados".
       const disponibles = await repository.findWhereIn(SHEET, 'estado', ['confirmado', 'en preparación', 'recogido']);
       const mapa = new Map();
-      for (const p of disponibles) if (!p.domiciliarioId) mapa.set(p.id, p);
+      for (const p of disponibles) if (!p.domiciliarioId && !pagoOnlineSinConfirmar(p)) mapa.set(p.id, p);
       for (const p of asignados) mapa.set(p.id, p);
       pedidos = Array.from(mapa.values());
       if (estados.length > 0) {
@@ -110,6 +121,10 @@ exports.aceptar = async (req, res, next) => {
     }
     const pedido = await repository.findById(SHEET, req.params.id);
     if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
+
+    if (pagoOnlineSinConfirmar(pedido)) {
+      return res.status(409).json({ error: 'El pago en línea aún no ha sido confirmado. No se puede procesar este pedido.' });
+    }
 
     if (pedido.domiciliarioId && pedido.domiciliarioId !== req.user.id) {
       return res.status(409).json({ error: 'Otro repartidor tomó este pedido primero' });
@@ -212,10 +227,14 @@ exports.create = async (req, res, next) => {
     }
     res.status(201).json(nuevo);
 
-    if (programadoPara) {
-      await notificarComercio(comercioId, 'Pedido programado 📅', `Pedido #${nuevo.id.slice(0, 8)} programado para ${programadoPara.toLocaleString('es-CO')}`, { tipo: 'pedido', pedidoId: nuevo.id, comercioNombre: comercio?.nombreNegocio || '' });
-    } else {
-      await notificarComercio(comercioId, 'Nuevo pedido 📦', `Tienes un nuevo pedido #${nuevo.id.slice(0, 8)} de ${req.user.nombre || 'un cliente'} por $${parseFloat(calc.total).toLocaleString('es-CO')}`, { tipo: 'pedido', pedidoId: nuevo.id, comercioNombre: comercio?.nombreNegocio || '' });
+    // Los pedidos con pago en línea no se avisan al comercio hasta que Wompi
+    // confirme el pago; así no se procesan pedidos sin pagar.
+    if (!esPagoOnline(calc.metodo)) {
+      if (programadoPara) {
+        await notificarComercio(comercioId, 'Pedido programado 📅', `Pedido #${nuevo.id.slice(0, 8)} programado para ${programadoPara.toLocaleString('es-CO')}`, { tipo: 'pedido', pedidoId: nuevo.id, comercioNombre: comercio?.nombreNegocio || '' });
+      } else {
+        await notificarComercio(comercioId, 'Nuevo pedido 📦', `Tienes un nuevo pedido #${nuevo.id.slice(0, 8)} de ${req.user.nombre || 'un cliente'} por $${parseFloat(calc.total).toLocaleString('es-CO')}`, { tipo: 'pedido', pedidoId: nuevo.id, comercioNombre: comercio?.nombreNegocio || '' });
+      }
     }
   } catch (error) {
     next(error);
@@ -236,8 +255,12 @@ exports.cambiarEstado = async (req, res, next) => {
       return res.status(400).json({ error: 'El pedido programado aún no llega a su hora; se activará solo' });
     }
 
-    if (req.user.rol === 'comercio' && !['confirmado', 'en preparación'].includes(estado)) {
-      return res.status(403).json({ error: 'El comercio solo puede cambiar a: confirmado, en preparación' });
+    if (estado !== 'cancelado' && pagoOnlineSinConfirmar(pedido)) {
+      return res.status(409).json({ error: 'El pago en línea aún no ha sido confirmado. El pedido no puede procesarse.' });
+    }
+
+    if (req.user.rol === 'comercio' && !['confirmado', 'en preparación', 'cancelado'].includes(estado)) {
+      return res.status(403).json({ error: 'El comercio solo puede cambiar a: confirmado, en preparación, cancelado' });
     }
     if (req.user.rol === 'comercio' && pedido.comercioId !== req.user.comercioId) {
       return res.status(403).json({ error: 'No tienes permisos para modificar este pedido' });
@@ -329,6 +352,11 @@ exports.asignarDomiciliario = async (req, res, next) => {
     const { domiciliarioId } = req.body;
     if (!domiciliarioId) {
       return res.status(400).json({ error: 'domiciliarioId requerido' });
+    }
+    const pedidoActual = await repository.findById(SHEET, req.params.id);
+    if (!pedidoActual) return res.status(404).json({ error: 'Pedido no encontrado' });
+    if (pagoOnlineSinConfirmar(pedidoActual)) {
+      return res.status(409).json({ error: 'El pago en línea aún no ha sido confirmado. No se puede asignar repartidor.' });
     }
     await repository.update(SHEET, req.params.id, { domiciliarioId, estado: 'en camino' });
     res.json({ message: 'Domiciliario asignado' });

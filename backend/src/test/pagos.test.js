@@ -88,6 +88,19 @@ describe('Pagos - generar enlace (sin red)', () => {
     expect(pago.estado).toBe('pendiente');
     expect(pago.metodo).toBe('enlace');
   });
+
+  it('rechaza generar enlace para un pedido ya pagado (400)', async () => {
+    const app = buildApp();
+    const repoPagos = (await import('../repositories/index.js')).default;
+    await repoPagos.create('Pedidos', { id: 'pd-ya-pagado', clienteId: 'test-user-id', comercioId: 'com-1', total: 25000, estado: 'confirmado', pagoEstado: 'completado' });
+
+    const res = await withCsrf(request(app)
+      .post('/api/pagos/generar-enlace')
+      .set('Authorization', `Bearer ${global.generateTestToken({ rol: 'cliente' })}`))
+      .send({ pedidoId: 'pd-ya-pagado', valor: 25000, nombreCliente: 'Cliente' });
+
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('Pagos - crear transacción Wompi', () => {
@@ -195,6 +208,42 @@ describe('Pagos - webhook', () => {
     const pedido = await repo.findById('Pedidos', 'pd-webhook');
     expect(pedido.estado).toBe('confirmado');
     expect(pedido.pagoEstado).toBe('completado');
+  });
+
+  it('actualiza el pedido a pago fallido cuando Wompi rechaza la transacción', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Pagos', {
+      id: 'pago-declined', pedidoId: 'pd-declined', estado: 'pendiente',
+      referencia: 'REF-DECLINED', wompiTransactionId: 'wompi-txn-3',
+    });
+    await repo.create('Pedidos', { id: 'pd-declined', clienteId: 'test-user-id', estado: 'pendiente', pagoEstado: 'pendiente', metodoPago: 'pse' });
+
+    const transaction = { id: 'wompi-txn-3', status: 'DECLINED', amount_in_cents: 1000000, reference: 'REF-DECLINED' };
+    const timestamp = 1530291411;
+    const payload = {
+      data: { transaction },
+      signature: {
+        properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+        timestamp,
+      },
+    };
+    const values = ['wompi-txn-3', 'DECLINED', 1000000].join('') + timestamp;
+    const signature = crypto
+      .createHash('sha256')
+      .update(values + 'test_events_secret')
+      .digest('hex');
+
+    const res = await request(app)
+      .post('/api/pagos/webhook')
+      .set('x-event-checksum', signature)
+      .send(payload);
+    expect(res.status).toBe(200);
+    expect(res.body.estado).toBe('fallido');
+
+    const pedido = await repo.findById('Pedidos', 'pd-declined');
+    expect(pedido.estado).toBe('pendiente');
+    expect(pedido.pagoEstado).toBe('fallido');
   });
 });
 

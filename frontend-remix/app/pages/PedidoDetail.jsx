@@ -26,9 +26,12 @@ const METODO_PAGO_LABELS = {
   efectivo: '💵 Efectivo (al recibir)',
   tarjeta: '💳 Tarjeta (datáfono al recibir)',
   pse: '🏦 PSE (en línea)',
+  tarjeta_online: '💳 Tarjeta (en línea)',
   enlace: '🔗 Pago en línea',
   transferencia: '🏦 Transferencia'
 };
+
+const METODOS_PAGO_ONLINE = ['pse', 'tarjeta_online', 'enlace'];
 
 export default function PedidoDetail() {
   const { id } = useParams();
@@ -49,11 +52,13 @@ export default function PedidoDetail() {
     setMounted(true);
   }, []);
 
-  const esPagoOnline = ['pse', 'tarjeta_online', 'enlace'].includes(pedido?.metodoPago);
+  const esPagoOnline = METODOS_PAGO_ONLINE.includes(pedido?.metodoPago);
+  const pagoOnlinePendiente = esPagoOnline && pedido?.pagoEstado !== 'completado';
   const diasDesdeEntrega = pedido?.fechaEntrega
     ? Math.floor((Date.now() - new Date(pedido.fechaEntrega).getTime()) / 86400000)
     : null;
   const puedeReversion = pedido?.estado === 'entregado' && esPagoOnline &&
+    pedido?.pagoEstado === 'completado' &&
     diasDesdeEntrega !== null && diasDesdeEntrega <= 15 && !reversionEnviada;
 
   const solicitarReversion = async () => {
@@ -284,13 +289,31 @@ export default function PedidoDetail() {
         </div>
       )}
 
-      {pedido.estado === 'pendiente' && (pedido.metodoPago === 'pse') && (
-        <button onClick={pagar} className="btn btn-primary" style={{ marginBottom: 8 }}>
-          Pagar ahora
-        </button>
+      {pagoOnlinePendiente && (
+        <div style={{ background: '#FFE8B4', padding: 12, borderRadius: 8, marginBottom: 8, fontSize: 13, color: '#5E244E' }}>
+          <p style={{ margin: '0 0 8px', fontWeight: 700 }}>
+            ⏳ Pago en línea pendiente de confirmación
+          </p>
+          <p style={{ margin: 0 }}>
+            {['pendiente', 'programado'].includes(pedido.estado)
+              ? 'Tu pedido no será procesado hasta que Wompi confirme el pago.'
+              : 'Este pedido no tiene un pago en línea confirmado.'}
+          </p>
+          {['pendiente', 'programado'].includes(pedido.estado) && (
+            <button onClick={pagar} className="btn btn-primary" style={{ marginTop: 10, marginBottom: 0, width: '100%' }}>
+              Pagar ahora en Wompi
+            </button>
+          )}
+        </div>
       )}
 
-      {pedido.estado === 'pendiente' && pedido.metodoPago !== 'pse' && (
+      {esPagoOnline && !pagoOnlinePendiente && (
+        <div style={{ background: '#DCFCE7', padding: 12, borderRadius: 8, marginBottom: 8, fontSize: 13, color: '#166534', fontWeight: 600 }}>
+          ✅ Pago en línea confirmado
+        </div>
+      )}
+
+      {pedido.estado === 'pendiente' && !esPagoOnline && (
         <div style={{ background: '#FFE8B4', padding: 12, borderRadius: 8, marginBottom: 8, fontSize: 13, color: '#5E244E' }}>
           Este pedido se paga al recibir: {METODO_PAGO_LABELS[pedido.metodoPago] || 'al recibir'}
         </div>

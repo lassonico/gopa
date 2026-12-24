@@ -276,7 +276,8 @@ export default function Carrito() {
           </div>
           {(metodoPago === 'pse' || metodoPago === 'tarjeta_online') && (
             <p style={{ fontSize: 12, color: 'var(--gray-600)', marginTop: 8 }}>
-              Serás redirigido a la pasarela de pago de Wompi al confirmar tu pedido.
+              Al confirmar el pedido podrás pagar en la pasarela de Wompi desde el detalle.
+              El pedido no se procesa hasta que el pago quede confirmado.
               Comisión: 2.65% + $700 + IVA.
             </p>
           )}

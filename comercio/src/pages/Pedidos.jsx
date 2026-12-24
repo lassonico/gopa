@@ -9,6 +9,22 @@ const ACTION_LABELS = {
   'en preparación': { label: '👨‍🍳 Preparar', color: '#e68457', confirmMsg: 'marcar como "en preparación"', confirmColor: '#e68457' },
 };
 
+function esPagoOnline(pedido) {
+  return ['pse', 'tarjeta_online', 'enlace'].includes(pedido.metodoPago);
+}
+
+function pagoOnlinePendiente(pedido) {
+  return esPagoOnline(pedido) && pedido.pagoEstado !== 'completado';
+}
+
+const METODO_LABELS = {
+  pse: '🏦 PSE (en línea)',
+  tarjeta_online: '💳 Tarjeta (en línea)',
+  enlace: '🔗 Pago en línea',
+  efectivo: '💵 Efectivo al recibir',
+  tarjeta: '💳 Tarjeta (datáfono) al recibir',
+};
+
 export default function Pedidos() {
   const [pedidos, setPedidos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -66,20 +82,26 @@ export default function Pedidos() {
             <span style={{ fontSize: 12, color: '#6b7280' }}>${parseFloat(p.total).toLocaleString()}</span>
           </div>
           <p style={{ fontSize: 12, color: '#666', margin: 0 }}>#{p.id.slice(0, 8)} - {new Date(p.fechaCreacion).toLocaleString()}</p>
-          <p style={{ fontSize: 12, margin: '4px 0 0', fontWeight: 600, color: p.metodoPago === 'pse' ? '#166534' : '#e68457' }}>
-            {p.metodoPago === 'pse' ? '🏦 Pago en línea (Wompi)' : p.metodoPago === 'efectivo' ? '💵 Efectivo al recibir' : p.metodoPago === 'tarjeta' ? '💳 Tarjeta (datáfono) al recibir' : '💵 Efectivo al recibir'}
+          <p style={{ fontSize: 12, margin: '4px 0 0', fontWeight: 600, color: esPagoOnline(p) ? '#166534' : '#e68457' }}>
+            {METODO_LABELS[p.metodoPago] || '💵 Efectivo al recibir'}
+            {esPagoOnline(p) && (pagoOnlinePendiente(p) ? ' · ⏳ Pago pendiente' : ' · ✅ Pagado')}
           </p>
           {parseFloat(p.costoEmpaque || 0) > 0 && (
             <p style={{ fontSize: 12, color: '#6b7280', margin: '2px 0' }}>📦 Empaque: +${parseFloat(p.costoEmpaque).toLocaleString()}</p>
           )}
           {p.direccionEntrega && <p style={{ fontSize: 12, color: '#9ca3af', margin: '4px 0' }}>📍 {p.direccionEntrega}</p>}
-          <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
+          <div style={{ display: 'flex', gap: 4, marginTop: 8, alignItems: 'center' }}>
+            {p.estado === 'pendiente' && pagoOnlinePendiente(p) && (
+              <span style={{ fontSize: 12, color: '#92400e', fontWeight: 600 }}>⏳ Esperando pago en línea</span>
+            )}
             {p.estado === 'pendiente' && <>
-              <ActionBtn label="✅ Confirmar" color="#166534" onClick={() => setModal({ id: p.id, estado: 'confirmado' })} />
+              {!pagoOnlinePendiente(p) && <ActionBtn label="✅ Confirmar" color="#166534" onClick={() => setModal({ id: p.id, estado: 'confirmado' })} />}
               <ActionBtn label="❌ Cancelar" color="#991b1b" onClick={() => setModal({ id: p.id, estado: 'cancelado' })} />
             </>}
-            {p.estado === 'confirmado' && <ActionBtn label="👨‍🍳 Preparar" color="#e68457" onClick={() => setModal({ id: p.id, estado: 'en preparación' })} />}
-            {p.estado === 'en preparación' && <span style={{ fontSize: 12, color: '#e68457', fontWeight: 600, alignSelf: 'center' }}>Esperando repartidor 🛵</span>}
+            {p.estado === 'confirmado' && !pagoOnlinePendiente(p) && <ActionBtn label="👨‍🍳 Preparar" color="#e68457" onClick={() => setModal({ id: p.id, estado: 'en preparación' })} />}
+            {p.estado === 'confirmado' && pagoOnlinePendiente(p) && <span style={{ fontSize: 12, color: '#92400e', fontWeight: 600 }}>⏳ Pago pendiente</span>}
+            {p.estado === 'en preparación' && !pagoOnlinePendiente(p) && <span style={{ fontSize: 12, color: '#e68457', fontWeight: 600, alignSelf: 'center' }}>Esperando repartidor 🛵</span>}
+            {p.estado === 'en preparación' && pagoOnlinePendiente(p) && <span style={{ fontSize: 12, color: '#92400e', fontWeight: 600 }}>⏳ Pago pendiente</span>}
           </div>
         </div>
       ))}

@@ -132,6 +132,23 @@ describe('Pedidos - creación', () => {
     expect(res.body.fechaProgramada).toBeTruthy();
   });
 
+  it('no activa programados con pago en línea pendiente', async () => {
+    const repo = (await import('../repositories/index.js')).default;
+    const { activarProgramados } = await import('../modules/pedidos/pedidos.controller.js');
+    const pasada = new Date(Date.now() - 60000).toISOString();
+    const idUnpaid = `pd-prog-pse-${Date.now()}`;
+    const idPaid = `pd-prog-ok-${Date.now()}`;
+    await repo.create('Pedidos', { id: idUnpaid, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'programado', fechaProgramada: pasada, metodoPago: 'pse', pagoEstado: 'pendiente' });
+    await repo.create('Pedidos', { id: idPaid, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'programado', fechaProgramada: pasada, metodoPago: 'pse', pagoEstado: 'completado' });
+
+    await activarProgramados();
+
+    const unpaid = await repo.findById('Pedidos', idUnpaid);
+    const paid = await repo.findById('Pedidos', idPaid);
+    expect(unpaid.estado).toBe('programado');
+    expect(paid.estado).toBe('pendiente');
+  });
+
   it('rechaza programar en el pasado o muy lejos', async () => {
     const app = buildApp();
     const pasada = await request(app)
@@ -455,7 +472,7 @@ describe('Pedidos - cambios de estado', () => {
     expect(pedido.pagoEstado).toBe('completado');
   });
 
-  it('marcar como entregado con pago PSE no altera pagoEstado', async () => {
+  it('no permite procesar un pedido PSE sin pago confirmado (409)', async () => {
     const app = buildApp();
     const repo = (await import('../repositories/index.js')).default;
     await repo.create('Pedidos', { id: 'pd-pse', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'en camino', domiciliarioId: 'test-user-id', metodoPago: 'pse', pagoEstado: 'pendiente' });
@@ -464,10 +481,75 @@ describe('Pedidos - cambios de estado', () => {
       .put('/api/pedidos/pd-pse/estado')
       .set('Authorization', `Bearer ${global.generateDomiciliarioToken()}`)
       .send({ estado: 'entregado' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
 
     const pedido = await repo.findById('Pedidos', 'pd-pse');
+    expect(pedido.estado).toBe('en camino');
     expect(pedido.pagoEstado).toBe('pendiente');
+  });
+
+  it('marcar como entregado con pago PSE confirmado completa el pago', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    await repo.create('Pedidos', { id: 'pd-pse-pagado', clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'en camino', domiciliarioId: 'test-user-id', metodoPago: 'pse', pagoEstado: 'completado' });
+
+    const res = await request(app)
+      .put('/api/pedidos/pd-pse-pagado/estado')
+      .set('Authorization', `Bearer ${global.generateDomiciliarioToken()}`)
+      .send({ estado: 'entregado' });
+    expect(res.status).toBe(200);
+
+    const pedido = await repo.findById('Pedidos', 'pd-pse-pagado');
+    expect(pedido.estado).toBe('entregado');
+    expect(pedido.pagoEstado).toBe('completado');
+  });
+
+  it('el comercio no puede confirmar un pedido con pago en línea pendiente (409)', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-pse-com-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'comercio-123', total: '5000', estado: 'pendiente', metodoPago: 'pse', pagoEstado: 'pendiente' });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ estado: 'confirmado' });
+    expect(res.status).toBe(409);
+
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('pendiente');
+  });
+
+  it('el comercio sí puede confirmar un pedido con pago en línea completado', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-pse-com-ok-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'comercio-123', total: '5000', estado: 'pendiente', metodoPago: 'tarjeta_online', pagoEstado: 'completado' });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/estado`)
+      .set('Authorization', `Bearer ${global.generateComercioToken()}`)
+      .send({ estado: 'confirmado' });
+    expect(res.status).toBe(200);
+
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.estado).toBe('confirmado');
+  });
+
+  it('admin no asigna un domiciliario a un pedido con pago en línea pendiente (409)', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-pse-asig-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'confirmado', metodoPago: 'pse', pagoEstado: 'pendiente' });
+
+    const res = await request(app)
+      .put(`/api/pedidos/${id}/asignar-domiciliario`)
+      .set('Authorization', `Bearer ${global.generateAdminToken()}`)
+      .send({ domiciliarioId: 'dom-999' });
+    expect(res.status).toBe(409);
+
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.domiciliarioId || '').toBe('');
   });
 
   it('admin asigna un domiciliario', async () => {
@@ -583,6 +665,20 @@ describe('Pedidos - aceptación por repartidor', () => {
 
     const pedido = await repo.findById('Pedidos', id);
     expect(pedido.domiciliarioId).toBe('dom-1');
+  });
+
+  it('el repartidor no puede aceptar un pedido con pago en línea pendiente (409)', async () => {
+    const app = buildApp();
+    const repo = (await import('../repositories/index.js')).default;
+    const id = `pd-aceptar-pse-${Date.now()}`;
+    await repo.create('Pedidos', { id, clienteId: 'test-user-id', comercioId: 'com-1', total: '5000', estado: 'confirmado', metodoPago: 'pse', pagoEstado: 'pendiente' });
+
+    const token = global.generateTestToken({ rol: 'domiciliario', id: 'dom-1' });
+    const res = await request(app).put(`/api/pedidos/${id}/aceptar`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(409);
+
+    const pedido = await repo.findById('Pedidos', id);
+    expect(pedido.domiciliarioId || '').toBe('');
   });
 
   it('el repartidor asignado recorre recogido → en camino → entregado', async () => {

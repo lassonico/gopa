@@ -1,10 +1,19 @@
 const config = require('../../config');
 const repository = require('../../repositories');
-const { generateId } = require('../../utils/helpers');
+const generateId = require('../../utils/helpers').generateId;
 const wompi = require('../../services/wompi.service');
+const { cola } = require('../../services/cola.service');
 
 const SHEET = 'Pagos';
 const PEDIDOS = 'Pedidos';
+
+async function notificarComercio(comercioId, titulo, mensaje, data = {}) {
+  const usuarios = await repository.findAll('Usuarios');
+  const comercios = usuarios.filter(u => u.rol === 'comercio' && u.comercioId === comercioId);
+  for (const c of comercios) {
+    cola.encolar('push-usuario', { userId: c.id, title: titulo, body: mensaje, data });
+  }
+}
 
 exports.getAll = async (req, res, next) => {
   try {
@@ -44,6 +53,12 @@ exports.crearTransaccion = async (req, res, next) => {
     if (pedido.clienteId !== req.user.id && req.user.rol !== 'admin') {
       return res.status(403).json({ error: 'No autorizado' });
     }
+    if (pedido.pagoEstado === 'completado') {
+      return res.status(400).json({ error: 'Este pedido ya está pagado' });
+    }
+    if (['cancelado', 'entregado'].includes(pedido.estado)) {
+      return res.status(400).json({ error: 'Este pedido ya no se puede pagar' });
+    }
 
     const referencia = generateId().slice(0, 8).toUpperCase();
     // El monto SIEMPRE sale del pedido en BD, nunca del cliente
@@ -81,6 +96,9 @@ exports.crearTransaccion = async (req, res, next) => {
       fechaCreacion: new Date().toISOString()
     };
     await repository.create(SHEET, pago);
+    if (transaction.status) {
+      await aplicarEstadoTransaccion(pago, transaction);
+    }
 
     const checkoutUrl = wompi.generateCheckoutUrl(transaction.id);
 
@@ -99,32 +117,60 @@ const ESTADO_MAP = {
   APPROVED: 'completado',
   DECLINED: 'fallido',
   VOIDED: 'anulado',
+  ERROR: 'fallido',
   PENDING: 'pendiente',
 };
 
-// Aplica el estado de una transacción de Wompi al pago local y, si se completa,
-// confirma el pedido. Es idempotente: repetir la misma transición no duplica efectos.
 async function aplicarEstadoTransaccion(pago, { id: txId, status }) {
   if (!status) return pago;
 
   const nuevoEstado = ESTADO_MAP[status] || pago.estado;
   const transaccionId = txId || pago.wompiTransactionId;
 
-  if (nuevoEstado === pago.estado && pago.wompiTransactionId && pago.wompiStatus === status) {
-    return pago;
-  }
+  const yaAplicado = nuevoEstado === pago.estado && pago.wompiTransactionId && pago.wompiStatus === status;
 
   const updates = { estado: nuevoEstado, wompiStatus: status };
   if (transaccionId) updates.wompiTransactionId = transaccionId;
   if (nuevoEstado === 'completado') updates.fechaPago = new Date().toISOString();
 
-  await repository.update(SHEET, pago.id, updates);
+  if (!yaAplicado) {
+    await repository.update(SHEET, pago.id, updates);
+  }
 
-  if (nuevoEstado === 'completado') {
-    await repository.update(PEDIDOS, pago.pedidoId, {
-      pagoEstado: 'completado',
-      estado: 'confirmado',
-    });
+  const pagoEstadoPedido = nuevoEstado === 'completado'
+    ? 'completado'
+    : nuevoEstado === 'pendiente'
+      ? 'pendiente'
+      : 'fallido';
+
+  const pedido = await repository.findById(PEDIDOS, pago.pedidoId);
+  if (pedido && pedido.pagoEstado !== pagoEstadoPedido) {
+    await repository.update(PEDIDOS, pago.pedidoId, { pagoEstado: pagoEstadoPedido });
+  }
+
+  if (!yaAplicado && nuevoEstado === 'completado' && pedido) {
+    const estabaPendiente = pedido.estado === 'pendiente';
+    if (estabaPendiente) {
+      await repository.update(PEDIDOS, pago.pedidoId, { pagoEstado: 'completado', estado: 'confirmado' });
+    } else if (pedido.pagoEstado !== 'completado') {
+      await repository.update(PEDIDOS, pago.pedidoId, { pagoEstado: 'completado' });
+    }
+
+    const pidCorto = pago.pedidoId.slice(0, 8);
+    if (estabaPendiente) {
+      await notificarComercio(
+        pedido.comercioId,
+        'Pago confirmado 💳',
+        `El pedido #${pidCorto} fue pagado en línea y ya está confirmado`,
+        { tipo: 'pedido', pedidoId: pago.pedidoId, comercioNombre: '' }
+      );
+      cola.encolar('push-usuario', {
+        userId: pedido.clienteId,
+        title: 'Pago confirmado ✅',
+        body: `Tu pedido #${pidCorto} fue confirmado y el comercio ya lo está procesando.`,
+        data: { tipo: 'pedido', pedidoId: pago.pedidoId },
+      });
+    }
   }
 
   return { ...pago, ...updates };
@@ -254,6 +300,12 @@ exports.generarEnlace = async (req, res, next) => {
     if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
     if (pedido.clienteId !== req.user.id && req.user.rol !== 'admin') {
       return res.status(403).json({ error: 'No autorizado' });
+    }
+    if (pedido.pagoEstado === 'completado') {
+      return res.status(400).json({ error: 'Este pedido ya está pagado' });
+    }
+    if (['cancelado', 'entregado'].includes(pedido.estado)) {
+      return res.status(400).json({ error: 'Este pedido ya no se puede pagar' });
     }
     // El valor SIEMPRE sale del pedido en BD
     const valor = parseFloat(pedido.total || 0);

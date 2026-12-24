@@ -6,10 +6,20 @@ import ConfirmModal from '../components/ConfirmModal';
 import Loader from '../components/Loader';
 
 const PAGO_LABEL = {
-  pse: '🏦 En línea (Wompi)',
+  pse: '🏦 PSE (en línea / Wompi)',
+  tarjeta_online: '💳 Tarjeta (en línea / Wompi)',
+  enlace: '🔗 Pago en línea (Wompi)',
   efectivo: '💵 Efectivo al recibir',
   tarjeta: '💳 Tarjeta al recibir',
 };
+
+function esPagoOnline(pedido) {
+  return ['pse', 'tarjeta_online', 'enlace'].includes(pedido.metodoPago);
+}
+
+function pagoOnlinePendiente(pedido) {
+  return esPagoOnline(pedido) && pedido.pagoEstado !== 'completado';
+}
 
 function parseProductos(p) {
   if (!p) return [];
@@ -133,7 +143,7 @@ export default function Dashboard() {
         api.get(`/comercios/${user.comercioId}`, { noCache: true })
       ]);
       const lista = Array.isArray(pedidosData) ? pedidosData : [];
-      const nPend = lista.filter(p => p.estado === 'pendiente').length;
+      const nPend = lista.filter(p => p.estado === 'pendiente' && !pagoOnlinePendiente(p)).length;
       if (!firstLoad.current && nPend > prevPendientes.current) {
         const nuevos = nPend - prevPendientes.current;
         if (baseAlarma.current < prevPendientes.current) baseAlarma.current = prevPendientes.current;
@@ -246,11 +256,12 @@ export default function Dashboard() {
     setAccionando(prevA => ({ ...prevA, [id]: undefined }));
   };
 
-  const pendientes = pedidos.filter(p => p.estado === 'pendiente').sort(byFechaAsc);
+  const pendientes = pedidos.filter(p => p.estado === 'pendiente' && !pagoOnlinePendiente(p)).sort(byFechaAsc);
+  const pagosPendientes = pedidos.filter(p => pagoOnlinePendiente(p) && !['programado', 'entregado', 'cancelado'].includes(p.estado)).sort(byFechaAsc);
   const programados = pedidos.filter(p => p.estado === 'programado')
     .sort((a, b) => new Date(a.fechaProgramada || 0) - new Date(b.fechaProgramada || 0));
-  const enPreparacion = pedidos.filter(p => p.estado === 'en preparación' || p.estado === 'confirmado').sort(byFechaAsc);
-  const listos = pedidos.filter(p => p.estado === 'recogido').sort(byFechaAsc);
+  const enPreparacion = pedidos.filter(p => (p.estado === 'en preparación' || p.estado === 'confirmado') && !pagoOnlinePendiente(p)).sort(byFechaAsc);
+  const listos = pedidos.filter(p => p.estado === 'recogido' && !pagoOnlinePendiente(p)).sort(byFechaAsc);
   const entregadosHoy = pedidos.filter(p => p.estado === 'entregado' && esHoy(p.fechaCreacion)).sort(byFechaAsc).slice(-5).reverse();
   const totalHoy = pedidos.filter(p => esHoy(p.fechaCreacion));
   const ventasHoy = entregadosHoy.reduce((s, p) => s + parseFloat(p.total || 0), 0);
@@ -340,10 +351,16 @@ export default function Dashboard() {
           {programados.map(p => (
             <div key={p.id} style={{ background: '#EFF6FF', borderRadius: 10, padding: '10px 12px', marginBottom: 6, display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#1E40AF' }}>
               <span>📅 {p.clienteNombre} · {p.fechaProgramada ? new Date(p.fechaProgramada).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span>
-              <span>${parseFloat(p.total).toLocaleString()}</span>
+              <span>${parseFloat(p.total).toLocaleString()} {pagoOnlinePendiente(p) ? '· ⏳ Pago pendiente' : ''}</span>
             </div>
           ))}
         </div>
+      )}
+
+      {pagosPendientes.length > 0 && (
+        <Seccion titulo={`Esperando pago en línea (${pagosPendientes.length})`} color="#92400e" vacio="" hay={pagosPendientes.length > 0} id="sec-pagos-pendientes">
+          {pagosPendientes.map(p => <PedidoCard key={p.id} pedido={p} accionando={accionando[p.id]} onAction={cambiarEstado} />)}
+        </Seccion>
       )}
 
       <Seccion titulo={`En cocina (${enPreparacion.length})`} color="#aa1c41" vacio="" hay={enPreparacion.length > 0}>
@@ -445,7 +462,8 @@ function StatBox({ label, value, color, alert, sub }) {
 
 function PedidoCard({ pedido, onAction, accionando }) {
   const min = minutosDesde(pedido.fechaCreacion);
-  const urgente = pedido.estado === 'pendiente' && min >= 10;
+  const pagoPendiente = pagoOnlinePendiente(pedido);
+  const urgente = pedido.estado === 'pendiente' && !pagoPendiente && min >= 10;
   const items = parseProductos(pedido.productos);
   const totalItems = items.reduce((s, it) => s + parseInt(it.cantidad || it.qty || 1), 0);
   const busy = !!accionando;
@@ -476,21 +494,29 @@ function PedidoCard({ pedido, onAction, accionando }) {
       )}
       <p style={{ fontSize: 12, margin: '4px 0 0', fontWeight: 600, color: '#374151' }}>
         {PAGO_LABEL[pedido.metodoPago] || `💵 ${pedido.metodoPago || 'Efectivo'}`}
+        {esPagoOnline(pedido) && (pagoPendiente ? ' · ⏳ Pago pendiente' : ' · ✅ Pagado')}
       </p>
       {pedido.direccionEntrega && <p style={{ fontSize: 12, color: '#6b7280', margin: '2px 0 0' }}>📍 {pedido.direccionEntrega}</p>}
       {pedido.notas && <p style={{ fontSize: 12, color: '#92400e', background: '#FFFBEB', borderRadius: 6, padding: '6px 8px', margin: '6px 0 0' }}>📝 {pedido.notas}</p>}
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         {pedido.estado === 'pendiente' && (
           <>
-            <ActionBtn primary label={busy ? '…' : '✅ Confirmar'} color="#166534" disabled={busy} onClick={() => onAction(pedido.id, 'confirmado')} />
+            {pagoPendiente ? (
+              <span style={{ fontSize: 12, color: '#92400e', fontWeight: 600 }}>⏳ Esperando pago en línea</span>
+            ) : (
+              <ActionBtn primary label={busy ? '…' : '✅ Confirmar'} color="#166534" disabled={busy} onClick={() => onAction(pedido.id, 'confirmado')} />
+            )}
             <ActionBtn label="Cancelar" color="#fff" textColor="#991b1b" border onClick={() => onAction(pedido.id, 'cancelado', { requireConfirm: true })} />
           </>
         )}
-        {pedido.estado === 'confirmado' && (
+        {pedido.estado === 'confirmado' && !pagoPendiente && (
           <ActionBtn primary label={busy ? '…' : '👨‍🍳 A cocina'} color="#e68457" disabled={busy} onClick={() => onAction(pedido.id, 'en preparación')} />
         )}
-        {pedido.estado === 'en preparación' && (
+        {pagoPendiente && ['confirmado', 'en preparación'].includes(pedido.estado) && (
+          <span style={{ fontSize: 12, color: '#92400e', fontWeight: 600 }}>⏳ Pago en línea pendiente</span>
+        )}
+        {pedido.estado === 'en preparación' && !pagoPendiente && (
           <span style={{ fontSize: 12, color: pedido.domiciliarioId ? '#166534' : '#e68457', fontWeight: 600 }}>
             {pedido.domiciliarioId ? 'Repartidor asignado — esperando recogida 🛵' : 'Esperando que un repartidor lo acepte 🛵'}
           </span>
