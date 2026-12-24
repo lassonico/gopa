@@ -565,7 +565,13 @@ export default function Landing() {
               <ul>
                 <li><AppLink to="/politica-datos">Política de datos</AppLink></li>
                 <li><AppLink to="/terminos-condiciones">Términos y condiciones</AppLink></li>
-                <li><a href="mailto:sionvmx@gmail.com">Contacto</a></li>
+              </ul>
+            </div>
+            <div className="lp-footer-contact">
+              <h3>Contáctanos</h3>
+              <ul>
+                <li><a href="tel:+573181594586">318 159 4586</a></li>
+                <li><a href="mailto:contacto@domipalermo.com">contacto@domipalermo.com</a></li>
               </ul>
             </div>
           </div>

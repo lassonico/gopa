@@ -1209,8 +1209,12 @@
 
 .lp-footer-grid {
   display: grid;
-  grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr));
   gap: 32px;
+}
+
+.lp-footer-contact a {
+  overflow-wrap: anywhere;
 }
 
 .lp-footer-brand img {
