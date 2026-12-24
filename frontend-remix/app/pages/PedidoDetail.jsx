@@ -53,6 +53,7 @@ export default function PedidoDetail() {
   }, []);
 
   const esPagoOnline = METODOS_PAGO_ONLINE.includes(pedido?.metodoPago);
+  const esDomicilioNeiva = parseFloat(pedido?.costoDomicilio || 0) >= 30000;
   const pagoOnlinePendiente = esPagoOnline && pedido?.pagoEstado !== 'completado';
   const diasDesdeEntrega = pedido?.fechaEntrega
     ? Math.floor((Date.now() - new Date(pedido.fechaEntrega).getTime()) / 86400000)
@@ -233,7 +234,7 @@ export default function PedidoDetail() {
         )}
         {parseFloat(pedido.costoDomicilio || 0) > 0 && (
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 14 }}>
-            <span>Domicilio (Neiva)</span><span>+${parseFloat(pedido.costoDomicilio || 0).toLocaleString('es-CO')}</span>
+            <span>{esDomicilioNeiva ? 'Domicilio (Neiva)' : 'Domicilio'}</span><span>+${parseFloat(pedido.costoDomicilio || 0).toLocaleString('es-CO')}</span>
           </div>
         )}
         <div style={{ borderTop: '1px solid var(--gray-200)', marginTop: 8, paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
